@@ -1,0 +1,779 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Finanzen">
+<meta name="theme-color" content="#171A26">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Finanzen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Paleta del Excel (Midnight Teal + bloques pastel). Una sola vista oscura, como el libro. */
+:root {
+  color-scheme: dark;
+  --app: #171A26; --panel: #23263A; --panel2: #2A2E45; --line: #3A3F5C;
+  --fg: #E6E8F0; --muted: #9EA3BD; --gold: #E9CF7A; --acc: #2DD4BF; --acc-ink: #0E1A1F;
+  --budget: #F7DC6F; --ruecklage: #5CD6C0; --fix: #B3A6F2; --einnahme: #B8E6A3; --schuld: #F4A28C; --check: #F2A7C3; --umbuchung: #A9B4C8;
+  --f-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; --f-title: Georgia, "Times New Roman", serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--app); color: var(--fg); font: 15px var(--f-ui); }
+.app { height: 100%; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; padding-top: env(safe-area-inset-top, 0px); }
+.top { padding: 12px max(16px, env(safe-area-inset-left, 0px)) 8px max(16px, env(safe-area-inset-right, 0px)); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.monat { font-family: var(--f-title); color: var(--gold); letter-spacing: .22em; text-transform: uppercase; font-size: 15px; }
+.topr { display: flex; align-items: center; gap: 8px; }
+.datei { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--schuld) 22%, transparent); color: var(--schuld); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.datei.echt { background: color-mix(in srgb, var(--einnahme) 20%, transparent); color: var(--einnahme); }
+.iconbtn { background: var(--panel2); border: 0; color: var(--fg); width: 34px; height: 34px; border-radius: 10px; font-size: 17px; cursor: pointer; }
+.screen { flex: 1; overflow-y: auto; padding: 4px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 14px; }
+.screen[hidden] { display: none !important; }
+nav.tabs { display: grid; grid-template-columns: repeat(5, 1fr); background: #12141F; border-top: 1px solid var(--line); padding: 6px 4px calc(8px + env(safe-area-inset-bottom, 0px)); }
+nav.tabs button { background: none; border: 0; color: var(--muted); font: 500 11px var(--f-ui); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; cursor: pointer; }
+nav.tabs button .ic { font-size: 19px; line-height: 1; }
+nav.tabs button[aria-selected="true"] { color: var(--acc); }
+button:focus-visible, input:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.card { background: var(--panel); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; border-top: 2px solid var(--c, var(--line)); }
+.card h3 { margin: 0; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--c, var(--muted)); font-weight: 600; }
+.num { font-variant-numeric: tabular-nums; }
+.hint { font-size: 12px; color: var(--muted); }
+.betrag { display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 6px 0 0; }
+.betrag input { background: none; border: 0; color: var(--fg); font: 700 44px var(--f-ui); width: 200px; text-align: right; font-variant-numeric: tabular-nums; }
+.betrag span { font-size: 28px; color: var(--muted); }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--panel2); border-radius: 12px; padding: 3px; gap: 3px; }
+.seg button { background: none; border: 0; color: var(--muted); font: 600 14px var(--f-ui); padding: 9px 4px; border-radius: 9px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--acc); color: var(--acc-ink); }
+.txt { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; color: var(--fg); font: 16px var(--f-ui); padding: 12px; width: 100%; }
+.chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.chip { flex: none; background: var(--panel2); border: 1px solid var(--line); color: var(--fg); border-radius: 999px; padding: 7px 12px; font: 500 13px var(--f-ui); cursor: pointer; white-space: nowrap; }
+.chip[aria-pressed="true"] { background: var(--acc); color: var(--acc-ink); border-color: var(--acc); }
+.kats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.kat { background: var(--panel2); border: 1px solid transparent; border-left: 4px solid var(--k); color: var(--fg); border-radius: 10px; padding: 10px 8px; font: 500 13px var(--f-ui); text-align: left; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kat[aria-pressed="true"] { background: color-mix(in srgb, var(--k) 22%, var(--panel2)); border-color: var(--k); }
+.linkbtn { background: none; border: 0; color: var(--acc); font: 500 13px var(--f-ui); cursor: pointer; padding: 2px 0; align-self: flex-start; }
+.restinfo { background: var(--panel2); border-radius: 10px; padding: 9px 11px; font-size: 13px; display: flex; justify-content: space-between; gap: 8px; }
+.restinfo b { color: var(--budget); }
+.restinfo b.neg { color: var(--schuld); }
+.mehr summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.mehr[open] summary { margin-bottom: 8px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cta { background: var(--acc); color: var(--acc-ink); border: 0; border-radius: 14px; padding: 15px; font: 700 17px var(--f-ui); cursor: pointer; width: 100%; }
+.cta:disabled { opacity: .4; cursor: default; }
+.cta.sec { background: var(--panel2); color: var(--fg); border: 1px solid var(--line); font-weight: 600; }
+.cta.warn { background: var(--panel2); color: var(--schuld); border: 1px solid var(--schuld); font-weight: 600; }
+.toast { position: fixed; left: max(14px, env(safe-area-inset-left, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(84px + env(safe-area-inset-bottom, 0px)); max-width: 532px; margin: 0 auto; background: #0D2A2A; border: 1px solid var(--acc); color: var(--fg); border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.5); z-index: 20; }
+.toast.err { background: #2E1A1A; border-color: var(--schuld); }
+.toast button { background: none; border: 0; color: var(--acc); font: 700 14px var(--f-ui); cursor: pointer; flex: none; }
+.lst { display: flex; flex-direction: column; }
+.li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.li:last-child { border-bottom: 0; }
+.li.tap { cursor: pointer; }
+.li .t { min-width: 0; }
+.li .t b { font-weight: 500; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.li .t small { color: var(--muted); font-size: 12px; }
+.box { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--line); background: none; color: var(--acc-ink); font-weight: 800; cursor: pointer; display: grid; place-items: center; padding: 0; }
+.box[aria-pressed="true"] { background: var(--fix); border-color: var(--fix); }
+.box.done { background: var(--einnahme); border-color: var(--einnahme); cursor: default; }
+.amt { width: 86px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; color: var(--fg); font: 500 14px var(--f-ui); padding: 6px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+.pill { font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 999px; white-space: nowrap; border: 0; font-family: var(--f-ui); }
+.pill.ok { background: color-mix(in srgb, var(--einnahme) 22%, transparent); color: var(--einnahme); }
+.pill.wait { background: color-mix(in srgb, var(--budget) 18%, transparent); color: var(--budget); cursor: pointer; }
+button.pill.ok { cursor: pointer; }
+.konto { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.konto:last-child { border-bottom: 0; }
+.konto .n { font-weight: 600; }
+.konto .soll { color: var(--muted); font-size: 12px; }
+.diff { grid-column: 1 / -1; font-size: 13px; }
+.diff.ok { color: var(--einnahme); }
+.diff.bad { color: var(--schuld); }
+.bar { height: 10px; background: var(--panel2); border-radius: 6px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--k, var(--budget)); border-radius: 6px; }
+.bline { display: flex; justify-content: space-between; font-size: 13px; gap: 8px; }
+.over, .neg { color: var(--schuld); }
+.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kpi { background: var(--panel); border-radius: 16px; padding: 12px; border-top: 2px solid var(--c); min-width: 0; }
+.kpi small { display: block; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--c); }
+.kpi b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.schuld { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.schuld:last-child { border-bottom: 0; }
+.schuld .kopf { display: flex; justify-content: space-between; gap: 8px; }
+.schuld .kopf b { font-weight: 600; }
+form.neu { display: flex; flex-direction: column; gap: 8px; }
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.voll { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 16px; padding: 24px; text-align: center; }
+.voll h1 { font-family: var(--f-title); color: var(--gold); letter-spacing: .2em; font-weight: 400; text-transform: uppercase; margin: 0; }
+.voll p { color: var(--muted); max-width: 320px; margin: 0; line-height: 1.5; }
+.busy { position: fixed; inset: 0; background: rgba(10,12,18,.55); display: grid; place-items: center; z-index: 30; font-weight: 600; }
+.busy[hidden] { display: none; }
+.spin { width: 34px; height: 34px; border: 3px solid var(--line); border-top-color: var(--acc); border-radius: 50%; margin: 0 auto 10px; }
+@media (prefers-reduced-motion: no-preference) { .spin { animation: rot .8s linear infinite; } @keyframes rot { to { transform: rotate(360deg); } } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="top">
+    <span class="monat" id="monat">Finanzen</span>
+    <div class="topr"><span class="datei" id="datei" hidden></span><button class="iconbtn" id="btn-reload" aria-label="Neu laden" hidden>⟳</button><button class="iconbtn" id="btn-set" aria-label="Einstellungen" hidden>⚙</button></div>
+  </div>
+
+  <section class="voll" id="s-login">
+    <h1>Finanzen</h1>
+    <p>Mit deinem Microsoft-Konto anmelden. Die App liest und schreibt nur die Excel-Datei aus den Einstellungen.</p>
+    <button class="cta" id="btn-login" style="max-width:320px">Mit Microsoft anmelden</button>
+  </section>
+
+  <!-- BUCHEN -->
+  <section class="screen" id="s-buchen" hidden>
+    <div class="betrag"><input id="betrag" inputmode="decimal" placeholder="0,00" aria-label="Betrag" autocomplete="off"><span>€</span></div>
+    <div class="seg" id="art" role="group" aria-label="Art">
+      <button type="button" aria-pressed="true" data-art="aus">Ausgabe</button>
+      <button type="button" aria-pressed="false" data-art="ein">Einnahme</button>
+      <button type="button" aria-pressed="false" data-art="um">Umbuchung</button>
+    </div>
+    <div class="card">
+      <input class="txt" id="text" placeholder="Text, z. B. Rewe" aria-label="Text" autocomplete="off">
+      <div class="chips" id="chips" aria-label="Häufig benutzt"></div>
+    </div>
+    <div class="card">
+      <h3>Kategorie</h3>
+      <div class="kats" id="kats"></div>
+      <button class="linkbtn" id="alle-kats" type="button" hidden>Alle Kategorien zeigen</button>
+      <div class="restinfo" id="restinfo" hidden></div>
+      <div id="schuldwahl" hidden>
+        <h3 style="margin-bottom:8px">Welche Schuld?</h3>
+        <div class="chips" id="schuldchips"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Konto</h3>
+      <div class="seg" id="konto" role="group" aria-label="Konto">
+        <button type="button" aria-pressed="true">ING</button><button type="button" aria-pressed="false">TR</button><button type="button" aria-pressed="false">Bargeld</button>
+      </div>
+      <h3>Datum</h3>
+      <div class="seg" id="datum" role="group" aria-label="Datum">
+        <button type="button" aria-pressed="true" data-d="0">Heute</button><button type="button" aria-pressed="false" data-d="1">Gestern</button><button type="button" aria-pressed="false" data-d="x">Anderes…</button>
+      </div>
+      <input class="txt" id="datum-x" type="date" hidden aria-label="Datum wählen">
+      <details class="mehr" id="mehr">
+        <summary>Mehr: Zu zweit, Tag, Erstattung</summary>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div class="row2">
+            <div class="seg" id="zuzweit" role="group" aria-label="Zu zweit"><button type="button" aria-pressed="false">Zu zweit</button></div>
+            <div class="seg" id="erstattung" role="group" aria-label="Erstattung"><button type="button" aria-pressed="false">Erstattung (−)</button></div>
+          </div>
+          <input class="txt" id="tag" placeholder="Tag (optional)" aria-label="Tag">
+        </div>
+      </details>
+    </div>
+    <button class="cta" id="buchen" disabled>Buchen</button>
+    <button class="cta warn" id="loeschen" hidden>Buchung löschen</button>
+    <button class="cta sec" id="abbrechen" hidden>Abbrechen</button>
+  </section>
+
+  <!-- FIX -->
+  <section class="screen" id="s-fix" hidden>
+    <div class="card" style="--c:var(--fix)">
+      <h3 id="fix-titel">Fixkosten</h3>
+      <span class="hint">Kästchen links = buchen. Gelb „abbuchen" = von der Bank abgebucht (Datum + Uhrzeit).</span>
+      <div class="lst" id="fixliste"></div>
+    </div>
+    <button class="cta" id="fixbuchen">Ausgewählte buchen</button>
+  </section>
+
+  <!-- CHECK -->
+  <section class="screen" id="s-check" hidden>
+    <div class="card" style="--c:var(--check)">
+      <h3>Kontocheck</h3>
+      <span class="hint">Trag ein, was die Bank-App gerade zeigt. Stimmt alles, musst du nichts speichern.</span>
+      <div id="konten"></div>
+      <span class="hint" id="letzter-check"></span>
+    </div>
+    <button class="cta" id="checkspeichern" disabled>Kontocheck speichern</button>
+  </section>
+
+  <!-- ÜBERSICHT -->
+  <section class="screen" id="s-uebersicht" hidden>
+    <div class="kpis">
+      <div class="kpi" style="--c:var(--budget)"><small>Noch im Budget</small><b id="k-budget"></b></div>
+      <div class="kpi" style="--c:var(--ruecklage)"><small>Noch zu verteilen</small><b id="k-zv"></b></div>
+    </div>
+    <div class="card" style="--c:var(--budget)"><h3 id="budget-titel">Budget</h3><div id="budgets" style="display:flex;flex-direction:column;gap:10px"></div></div>
+    <div class="card"><h3>Letzte Buchungen</h3><span class="hint">Tippen zum Ändern oder Löschen</span><div class="lst" id="letzte"></div></div>
+    <div class="card" style="--c:var(--ruecklage)"><h3>Rücklagen</h3><span class="hint">Tippen = darauf buchen</span><div class="lst" id="ruecklagen"></div></div>
+  </section>
+
+  <!-- SCHULDEN -->
+  <section class="screen" id="s-schulden" hidden>
+    <div class="card" style="--c:var(--schuld)"><h3>Schulden</h3><div id="schuldliste"></div></div>
+    <button class="cta sec" id="neuschuld-btn">+ Neue Schuld</button>
+    <div class="card" id="neuschuld" hidden style="--c:var(--schuld)">
+      <h3>Neue private Schuld</h3>
+      <form class="neu" id="schuldform">
+        <label class="f">Name<input class="txt" id="s-name" placeholder="z. B. Leihgabe Toni" required></label>
+        <label class="f">Gesamt €<input class="txt" id="s-gesamt" inputmode="decimal" placeholder="0,00" required></label>
+        <span class="hint">Ratenzahlungen (mit eigener Fixkosten-Zeile) legst du vorerst am PC an.</span>
+        <button class="cta" type="submit">Schuld anlegen</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- EINSTELLUNGEN -->
+  <section class="screen" id="s-set" hidden>
+    <div class="card">
+      <h3>Excel-Datei</h3>
+      <label class="f">Pfad in OneDrive<input class="txt" id="pfad" autocomplete="off"></label>
+      <span class="hint">Test: Escritorio/Finanzen/App-Prueba/Prueba App 2026.xlsm</span>
+      <button class="cta" id="pfad-ok">Speichern und laden</button>
+    </div>
+    <button class="cta sec" id="btn-zurueck">Zurück</button>
+    <button class="cta warn" id="btn-logout">Abmelden</button>
+  </section>
+
+  <div class="toast" id="toast" hidden><span id="toast-t"></span><button type="button" id="toast-undo">Rückgängig</button></div>
+  <div class="busy" id="busy" hidden><div><div class="spin"></div><span id="busy-t">Lädt…</span></div></div>
+
+  <nav class="tabs" id="tabs" aria-label="Bereiche" hidden>
+    <button type="button" data-s="buchen" aria-selected="true"><span class="ic">＋</span>Buchen</button>
+    <button type="button" data-s="fix" aria-selected="false"><span class="ic">▤</span>Fix</button>
+    <button type="button" data-s="check" aria-selected="false"><span class="ic">✓</span>Check</button>
+    <button type="button" data-s="uebersicht" aria-selected="false"><span class="ic">◔</span>Übersicht</button>
+    <button type="button" data-s="schulden" aria-selected="false"><span class="ic">⇄</span>Schulden</button>
+  </nav>
+</div>
+
+<script>
+"use strict";
+/* ---------- Konfiguration ---------- */
+const CLIENT_ID = "5396629e-412b-47b8-b10f-e88afba61bb2";
+const AUTH = "https://login.microsoftonline.com/consumers/oauth2/v2.0";
+const SCOPES = "openid offline_access User.Read Files.ReadWrite";
+const REDIRECT = location.origin + location.pathname;
+const G = "https://graph.microsoft.com/v1.0";
+const STD_PFAD = "Escritorio/Finanzen/App-Prueba/Prueba App 2026.xlsm";
+const MONATE = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
+const TYPFARBE = { Budget: "--budget", "Rücklage": "--ruecklage", Fix: "--fix", Einnahme: "--einnahme", Umbuchung: "--umbuchung", Schulden: "--schuld" };
+const FIX_NIE = ["Korrektur", "Raten", "Schulden"];
+
+const ls = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} }
+};
+const $ = id => document.getElementById(id);
+const eur = n => (Number(n) || 0).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+const num = s => { if (typeof s === "number") return s; const v = parseFloat(String(s || "").trim().replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")); return isNaN(v) ? 0 : v; };
+const r2 = n => Math.round(n * 100) / 100;
+let pfad = ls.get("pfad") || STD_PFAD;
+
+/* ---------- Datum <-> Excel-Seriennummer (lokale Zeit) ---------- */
+function serial(d) { return (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()) - Date.UTC(1899, 11, 30)) / 86400000; }
+function vonSerial(s) { const ms = Math.round(s * 86400000) + Date.UTC(1899, 11, 30); const u = new Date(ms); return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), u.getUTCHours(), u.getUTCMinutes()); }
+const tagSerial = d => Math.floor(serial(d));
+const kurz = s => { const d = vonSerial(s); return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }); };
+const mitZeit = s => { const d = vonSerial(s); return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); };
+
+/* ---------- Anmeldung (OAuth PKCE, ohne Bibliothek) ---------- */
+function b64url(buf) { return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+async function login() {
+  const v = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const c = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)));
+  const st = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  ls.set("pkce_v", v); ls.set("pkce_s", st);
+  location.href = AUTH + "/authorize?" + new URLSearchParams({ client_id: CLIENT_ID, response_type: "code", redirect_uri: REDIRECT, scope: SCOPES, code_challenge: c, code_challenge_method: "S256", state: st });
+}
+function tokSpeichern(j) {
+  const alt = JSON.parse(ls.get("tok") || "{}");
+  ls.set("tok", JSON.stringify({ a: j.access_token, r: j.refresh_token || alt.r, e: Date.now() + (j.expires_in - 120) * 1000 }));
+}
+async function redirectVerarbeiten() {
+  const q = new URLSearchParams(location.search);
+  if (!q.get("code") && !q.get("error")) return;
+  history.replaceState(null, "", REDIRECT);
+  if (q.get("error")) { toast("Anmeldung fehlgeschlagen: " + (q.get("error_description") || q.get("error")), true); return; }
+  if (q.get("state") !== ls.get("pkce_s")) { toast("Anmeldung abgebrochen (state). Bitte nochmal.", true); return; }
+  const r = await fetch(AUTH + "/token", { method: "POST", body: new URLSearchParams({ client_id: CLIENT_ID, grant_type: "authorization_code", code: q.get("code"), redirect_uri: REDIRECT, code_verifier: ls.get("pkce_v"), scope: SCOPES }) });
+  const j = await r.json();
+  ls.del("pkce_v"); ls.del("pkce_s");
+  if (j.access_token) tokSpeichern(j); else toast("Anmeldung fehlgeschlagen: " + (j.error_description || j.error), true);
+}
+async function token() {
+  const t = JSON.parse(ls.get("tok") || "null");
+  if (!t) return null;
+  if (Date.now() < t.e) return t.a;
+  if (!t.r) return null;
+  const r = await fetch(AUTH + "/token", { method: "POST", body: new URLSearchParams({ client_id: CLIENT_ID, grant_type: "refresh_token", refresh_token: t.r, scope: SCOPES }) });
+  const j = await r.json();
+  if (!j.access_token) { ls.del("tok"); return null; }
+  tokSpeichern(j); return j.access_token;
+}
+
+/* ---------- Microsoft Graph ---------- */
+let SID = null, ITEM = null;
+class LoginNoetig extends Error {}
+async function gx(method, path, body) {
+  const t = await token();
+  if (!t) throw new LoginNoetig("Bitte neu anmelden");
+  const h = { Authorization: "Bearer " + t, "Content-Type": "application/json" };
+  if (SID) h["workbook-session-id"] = SID;
+  const r = await fetch(G + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (r.status === 204) return null;
+  const txt = await r.text(); let j; try { j = JSON.parse(txt); } catch { j = txt; }
+  if (r.status === 401) { ls.del("tok"); throw new LoginNoetig("Bitte neu anmelden"); }
+  if (!r.ok) { const e = new Error((j && j.error && j.error.message) || ("HTTP " + r.status)); e.status = r.status; throw e; }
+  return j;
+}
+const WB = () => "/me/drive/items/" + ITEM + "/workbook";
+const blatt = n => WB() + "/worksheets('" + encodeURIComponent(n) + "')";
+async function mitSession(fn) {
+  if (!ITEM) {
+    const f = await gx("GET", "/me/drive/root:/" + pfad.split("/").map(encodeURIComponent).join("/") + "?$select=id,name");
+    ITEM = f.id;
+  }
+  const s = await gx("POST", WB() + "/createSession", { persistChanges: true });
+  SID = s.id;
+  try { return await fn(); }
+  finally { try { await gx("POST", WB() + "/closeSession"); } catch {} SID = null; }
+}
+const spalte = i => { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+function adresse(a) { const m = a.split("!").pop().match(/^\$?([A-Z]+)\$?(\d+)/); let c = 0; for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return { col: c - 1, row: +m[2] }; }
+
+/* ---------- Daten ---------- */
+let D = null;
+function zeilen(hdr, body) {
+  return (body || []).map((v, i) => { const o = { _i: i }; hdr.forEach((h, j) => { o[h] = v[j]; }); return o; });
+}
+async function laden(msg) {
+  busy(msg || "Lädt…");
+  try {
+    D = await mitSession(async () => {
+      const g = p => gx("GET", WB() + p);
+      const [bh, bb, kat, sh, sb, kh, kb, app, zv, rl, std] = await Promise.all([
+        g("/tables/tblBuchungen/headerRowRange?$select=values,address"), g("/tables/tblBuchungen/dataBodyRange?$select=values"),
+        g("/tables/tblKategorien/dataBodyRange?$select=values"),
+        g("/tables/tblSchulden/headerRowRange?$select=values,address"), g("/tables/tblSchulden/dataBodyRange?$select=values"),
+        g("/tables/tblKasse/headerRowRange?$select=values,address"), g("/tables/tblKasse/dataBodyRange?$select=values"),
+        gx("GET", blatt("Kontocheck") + "/range(address='O6:O8')?$select=values"),
+        gx("GET", blatt("Handy") + "/range(address='B25')?$select=values"),
+        gx("GET", blatt("Rücklagen") + "/range(address='A9:O40')?$select=values"),
+        g("/tables/tblStdKonto/dataBodyRange?$select=values")
+      ]);
+      return {
+        bHdr: bh.values[0], bAdr: adresse(bh.address), B: zeilen(bh.values[0], bb.values),
+        K: kat.values.filter(r => r[0] !== "").map(r => ({ k: r[0], typ: r[1], betrag: num(r[2]), auto: r[3] === "Ja" })),
+        sHdr: sh.values[0], sAdr: adresse(sh.address), S: zeilen(sh.values[0], sb.values),
+        kHdr: kh.values[0], kAdr: adresse(kh.address), KA: zeilen(kh.values[0], kb.values),
+        app: { ING: num(app.values[0][0]), TR: num(app.values[1][0]), Bargeld: num(app.values[2][0]) },
+        zv: num(zv.values[0][0]),
+        R: rl.values.filter((r, i) => i % 2 === 0 && r[0] !== "" && r[0] !== "Summe").map(r => ({ k: r[0], saldo: num(r[14]) })),
+        std: Object.fromEntries(std.values.filter(r => r[0] !== "").map(r => [r[0], r[1]]))
+      };
+    });
+    ableiten();
+    zeigeApp(); alles();
+  } catch (e) { fehler(e); }
+  finally { busy(null); }
+}
+let M = 12, J = 2026;
+function ableiten() {
+  const jetzt = new Date(); M = jetzt.getMonth() + 1; J = jetzt.getFullYear();
+  const maxDatum = Math.max(0, ...D.B.map(b => typeof b.Datum === "number" ? b.Datum : 0));
+  if (maxDatum) { const d = vonSerial(maxDatum); if (d.getFullYear() !== J) { J = d.getFullYear(); M = 12; } }
+  D.typ = Object.fromEntries(D.K.map(x => [x.k, x.typ]));
+  D.Bv = D.B.filter(b => String(b.Text).trim() !== "" || b.Betrag !== "");
+}
+
+/* ---------- Schreiben ---------- */
+function leer(o, felder) { return felder.every(f => o[f] === "" || o[f] === null || o[f] === undefined); }
+async function patchZeile(sheet, adr, hdr, idx, obj) {
+  const row = adr.row + 1 + idx;
+  const cols = Object.keys(obj).map(k => ({ c: hdr.indexOf(k), v: obj[k] })).filter(x => x.c >= 0).sort((a, b) => a.c - b.c);
+  const blocks = [];
+  cols.forEach(x => { const last = blocks[blocks.length - 1]; if (last && last[last.length - 1].c === x.c - 1) last.push(x); else blocks.push([x]); });
+  for (const bl of blocks) {
+    const a = spalte(adr.col + bl[0].c) + row + ":" + spalte(adr.col + bl[bl.length - 1].c) + row;
+    await gx("PATCH", blatt(sheet) + "/range(address='" + a + "')", { values: [bl.map(x => x.v)] });
+  }
+}
+/* schreibt in die erste leere Zeile der Tabelle (vorbereitete Leerzeilen) oder hängt neue Zeilen an */
+async function zeilenSchreiben(tabelle, sheet, hdr, adr, rows, objs, eingabeFelder) {
+  const frei = rows.filter(r => leer(r, eingabeFelder)).map(r => r._i);
+  const idx = [];
+  const rest = [];
+  objs.forEach(o => { if (frei.length) { idx.push({ i: frei.shift(), o }); } else rest.push(o); });
+  for (const x of idx) await patchZeile(sheet, adr, hdr, x.i, x.o);
+  const out = idx.map(x => x.i);
+  if (rest.length) {
+    const r = await gx("POST", WB() + "/tables/" + tabelle + "/rows/add", { values: rest.map(o => hdr.map(h => (h in o ? o[h] : null))) });
+    rest.forEach((_, k) => out.push(r.index + k));
+  }
+  return out;
+}
+const B_EINGABE = ["Text", "Betrag", "Datum", "Kategorie", "Konto", "Zu zweit", "Tag", "Abgebucht"];
+async function zeileLesen(tabelle, idx) { const r = await gx("GET", WB() + "/tables/" + tabelle + "/rows/itemAt(index=" + idx + ")?$select=values"); return r.values[0]; }
+async function pruefen(idx, text, betrag) {
+  const v = await zeileLesen("tblBuchungen", idx);
+  const o = {}; D.bHdr.forEach((h, j) => { o[h] = v[j]; });
+  if (String(o.Text).trim() !== String(text).trim() || Math.abs(num(o.Betrag) - num(betrag)) > 0.004) throw new Error("Die Zeile hat sich im Excel verschoben. Bitte neu laden.");
+}
+async function zeileLoeschen(idx) {
+  try { await gx("DELETE", WB() + "/tables/tblBuchungen/rows/$/itemAt(index=" + idx + ")"); }
+  catch (e) {
+    const row = D.bAdr.row + 1 + idx;
+    await gx("POST", blatt("Buchungen") + "/range(address='" + spalte(D.bAdr.col) + row + ":" + spalte(D.bAdr.col + D.bHdr.length - 1) + row + "')/delete", { shift: "Up" });
+  }
+}
+
+/* ---------- UI-Helfer ---------- */
+let undo = null, toastTimer = null;
+function toast(msg, err, onUndo) {
+  $("toast-t").textContent = msg; $("toast").hidden = false; $("toast").classList.toggle("err", !!err);
+  undo = onUndo || null; $("toast-undo").hidden = !onUndo;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, err ? 9000 : 6000);
+}
+$("toast-undo").onclick = async () => { $("toast").hidden = true; if (undo) { const f = undo; undo = null; await f(); } };
+function busy(t) { $("busy").hidden = !t; if (t) $("busy-t").textContent = t; }
+function fehler(e) {
+  if (e instanceof LoginNoetig) { zeigeLogin(); toast(e.message, true); return; }
+  if (!navigator.onLine) { toast("Keine Verbindung. Nichts gespeichert – später nochmal versuchen.", true); return; }
+  if (e.status === 404) { toast("Datei nicht gefunden: " + pfad + " – Pfad in den Einstellungen prüfen.", true); ITEM = null; return; }
+  if (e.status === 423 || e.status === 409) { toast("Die Datei ist gerade gesperrt (am PC geöffnet?). Gleich nochmal versuchen.", true); return; }
+  toast("Fehler: " + e.message, true);
+}
+async function aktion(msg, fn) { busy(msg); try { await mitSession(fn); return true; } catch (e) { fehler(e); return false; } finally { busy(null); } }
+function seg(id, onPick) {
+  $(id).addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if ($(id).children.length === 1) { b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); onPick && onPick(b); return; }
+    [...$(id).children].forEach(x => x.setAttribute("aria-pressed", x === b)); onPick && onPick(b);
+  });
+}
+const pressed = id => [...$(id).children].find(x => x.getAttribute("aria-pressed") === "true");
+function setSeg(id, txt) { [...$(id).children].forEach(x => x.setAttribute("aria-pressed", x.textContent === txt)); }
+let aktuell = "buchen";
+function zeige(s) {
+  aktuell = s;
+  document.querySelectorAll(".screen").forEach(x => { x.hidden = x.id !== "s-" + s; });
+  document.querySelectorAll("nav.tabs button").forEach(x => x.setAttribute("aria-selected", x.dataset.s === s));
+}
+document.getElementById("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) zeige(b.dataset.s); });
+function zeigeLogin() { $("s-login").hidden = false; document.querySelectorAll(".screen").forEach(x => x.hidden = true); $("tabs").hidden = true; $("btn-set").hidden = true; $("btn-reload").hidden = true; }
+function zeigeApp() {
+  $("s-login").hidden = true; $("tabs").hidden = false; $("btn-set").hidden = false; $("btn-reload").hidden = false;
+  const name = pfad.split("/").pop().replace(/\.xlsm$/i, "");
+  $("datei").hidden = false; $("datei").textContent = name; $("datei").classList.toggle("echt", !/prueba|test/i.test(name));
+  $("monat").textContent = MONATE[M - 1] + " " + J;
+  zeige(aktuell === "set" ? "buchen" : aktuell);
+}
+
+/* ---------- Buchen ---------- */
+let art = "aus", kat = null, tagWahl = null, edit = null, alleKats = false;
+function katsFuer(a) {
+  if (a === "ein") return D.K.filter(x => x.typ === "Einnahme");
+  if (a === "um") return D.K.filter(x => x.typ === "Umbuchung");
+  const haeufig = {}; const grenze = tagSerial(new Date()) - 120;
+  D.Bv.forEach(b => { if (b.Datum > grenze) haeufig[b.Zuordnung] = (haeufig[b.Zuordnung] || 0) + 1; });
+  const basis = D.K.filter(x => x.typ === "Budget" || x.typ === "Rücklage" || x.typ === "Schulden");
+  const rest = D.K.filter(x => x.typ === "Fix" && x.k !== "Korrektur");
+  const sort = arr => arr.slice().sort((p, q) => (q.typ === "Budget") - (p.typ === "Budget") || (haeufig[q.k] || 0) - (haeufig[p.k] || 0));
+  return alleKats ? sort(basis).concat(rest) : sort(basis);
+}
+function renderKats() {
+  $("kats").innerHTML = "";
+  katsFuer(art).forEach(x => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "kat"; b.textContent = x.k;
+    b.style.setProperty("--k", "var(" + (TYPFARBE[x.typ] || "--line") + ")"); b.setAttribute("aria-pressed", x.k === kat);
+    b.onclick = () => { kat = x.k; tagWahl = null; renderKats(); check(); };
+    $("kats").appendChild(b);
+  });
+  $("alle-kats").hidden = art !== "aus"; $("alle-kats").textContent = alleKats ? "Weniger Kategorien" : "Alle Kategorien zeigen (Fix …)";
+  const t = D.typ[kat];
+  if (t === "Budget") {
+    const plan = (D.K.find(x => x.k === kat) || {}).betrag || 0;
+    const rest = r2(plan - D.Bv.filter(b => b.Zuordnung === kat && b.Monat === M).reduce((s, b) => s + num(b.Betrag), 0));
+    $("restinfo").innerHTML = `<span>${kat} im ${MONATE[M - 1]}</span><span>noch <b class="num ${rest < 0 ? "neg" : ""}">${eur(rest)}</b></span>`; $("restinfo").hidden = false;
+  } else if (t === "Rücklage") {
+    const r = D.R.find(x => x.k === kat);
+    $("restinfo").innerHTML = `<span>Rücklage ${kat}</span><span>Stand <b class="num ${r && r.saldo < 0 ? "neg" : ""}">${eur(r ? r.saldo : 0)}</b></span>`; $("restinfo").hidden = !r;
+  } else $("restinfo").hidden = true;
+  const sw = t === "Schulden";
+  $("schuldwahl").hidden = !sw;
+  if (sw) {
+    $("schuldchips").innerHTML = "";
+    privatSchulden().forEach(s => {
+      const c = document.createElement("button"); c.type = "button"; c.className = "chip";
+      c.textContent = `${s.Schuld} · offen ${eur(s.Offen)}`; c.setAttribute("aria-pressed", tagWahl === s.Tag);
+      c.onclick = () => { tagWahl = s.Tag; if (!$("text").value.trim()) $("text").value = "Rückzahlung " + s.Schuld; renderKats(); check(); };
+      $("schuldchips").appendChild(c);
+    });
+    if (!$("schuldchips").children.length) $("schuldchips").innerHTML = '<span class="hint">Keine offene private Schuld</span>';
+  }
+}
+$("alle-kats").onclick = () => { alleKats = !alleKats; renderKats(); };
+function renderChips() {
+  const grenze = tagSerial(new Date()) - 60, z = {};
+  D.Bv.filter(b => b.Datum > grenze && (D.typ[b.Zuordnung] === "Budget" || D.typ[b.Zuordnung] === "Rücklage")).forEach(b => {
+    const key = String(b.Text).trim().toLowerCase(); if (!key) return;
+    const e = z[key] || (z[key] = { n: 0, t: String(b.Text).trim(), k: b.Zuordnung, konto: b.Konto || "ING", d: 0 });
+    e.n++; if (b.Datum >= e.d) { e.d = b.Datum; e.k = b.Zuordnung; e.konto = b.Konto || "ING"; e.t = String(b.Text).trim(); }
+  });
+  $("chips").innerHTML = "";
+  Object.values(z).sort((a, b) => b.n - a.n).slice(0, 10).forEach(e => {
+    const c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.textContent = e.t;
+    c.onclick = () => { if (art !== "aus") pickArt("aus"); $("text").value = e.t; kat = e.k; tagWahl = null; setSeg("konto", e.konto); renderKats(); check(); $("betrag").focus(); };
+    $("chips").appendChild(c);
+  });
+}
+function pickArt(a) { art = a; kat = null; tagWahl = null; [...$("art").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.art === a)); renderKats(); check(); }
+$("art").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pickArt(b.dataset.art); });
+seg("konto"); seg("zuzweit"); seg("erstattung");
+seg("datum", b => { $("datum-x").hidden = b.dataset.d !== "x"; if (b.dataset.d === "x" && !$("datum-x").value) $("datum-x").valueAsDate = new Date(); });
+function check() { $("buchen").disabled = !(num($("betrag").value) > 0 && $("text").value.trim() && kat && (D.typ[kat] !== "Schulden" || tagWahl)); }
+["betrag", "text"].forEach(id => $(id).addEventListener("input", check));
+function gewaehltesDatum() {
+  const d = pressed("datum").dataset.d;
+  if (d === "x" && $("datum-x").value) { const [y, m, t] = $("datum-x").value.split("-").map(Number); return Date.UTC(y, m - 1, t) / 86400000 + 25569; }
+  const x = new Date(); if (d === "1") x.setDate(x.getDate() - 1); return tagSerial(x);
+}
+function formReset() {
+  $("betrag").value = ""; $("text").value = ""; $("tag").value = ""; kat = null; tagWahl = null; edit = null;
+  setSeg("datum", "Heute"); $("datum-x").hidden = true; setSeg("konto", "ING");
+  $("zuzweit").firstElementChild.setAttribute("aria-pressed", "false"); $("erstattung").firstElementChild.setAttribute("aria-pressed", "false");
+  $("buchen").textContent = "Buchen"; $("loeschen").hidden = true; $("abbrechen").hidden = true; $("mehr").open = false;
+  renderKats(); check();
+}
+function formDaten() {
+  let b = r2(num($("betrag").value)); if (pressed("erstattung")) b = -b;
+  return { Text: $("text").value.trim(), Betrag: b, Datum: gewaehltesDatum(), Kategorie: kat, Konto: pressed("konto").textContent,
+    "Zu zweit": pressed("zuzweit") ? "Ja" : "", Tag: tagWahl || $("tag").value.trim() };
+}
+$("buchen").onclick = async () => {
+  const o = formDaten();
+  if (edit) {
+    const alt = edit;
+    const ok = await aktion("Speichert…", async () => { await pruefen(alt._i, alt.Text, alt.Betrag); await patchZeile("Buchungen", D.bAdr, D.bHdr, alt._i, o); });
+    if (ok) { toast(`Geändert: ${o.Text} · ${eur(o.Betrag)}`); formReset(); await laden("Aktualisiert…"); }
+    return;
+  }
+  let idx = null;
+  const ok = await aktion("Bucht…", async () => { idx = (await zeilenSchreiben("tblBuchungen", "Buchungen", D.bHdr, D.bAdr, D.B, [o], B_EINGABE))[0]; });
+  if (!ok) return;
+  formReset();
+  await laden("Aktualisiert…");
+  toast(`Gebucht: ${o.Text} · ${eur(o.Betrag)} · ${o.Kategorie}${o.Tag ? " · " + o.Tag : ""}`, false, async () => {
+    const ok2 = await aktion("Macht rückgängig…", async () => { await pruefen(idx, o.Text, o.Betrag); await zeileLoeschen(idx); });
+    if (ok2) { toast("Rückgängig gemacht"); await laden("Aktualisiert…"); }
+  });
+};
+$("loeschen").onclick = async () => {
+  if ($("loeschen").dataset.sicher !== "1") { $("loeschen").dataset.sicher = "1"; $("loeschen").textContent = "Wirklich löschen? Nochmal tippen"; setTimeout(() => { $("loeschen").dataset.sicher = ""; $("loeschen").textContent = "Buchung löschen"; }, 4000); return; }
+  $("loeschen").dataset.sicher = ""; $("loeschen").textContent = "Buchung löschen";
+  const alt = edit;
+  const ok = await aktion("Löscht…", async () => { await pruefen(alt._i, alt.Text, alt.Betrag); await zeileLoeschen(alt._i); });
+  if (ok) { toast(`Gelöscht: ${alt.Text} · ${eur(alt.Betrag)}`); formReset(); await laden("Aktualisiert…"); zeige("uebersicht"); }
+};
+$("abbrechen").onclick = () => { formReset(); zeige("uebersicht"); };
+function editiere(b) {
+  const t = D.typ[b.Zuordnung] || D.typ[b.Kategorie];
+  pickArt(t === "Einnahme" ? "ein" : t === "Umbuchung" ? "um" : "aus");
+  if (t === "Fix") alleKats = true;
+  edit = b; kat = b.Kategorie || b.Zuordnung; tagWahl = t === "Schulden" ? (b.Tag || null) : null;
+  $("betrag").value = Math.abs(num(b.Betrag)).toLocaleString("de-DE", { minimumFractionDigits: 2 }); $("text").value = String(b.Text).trim();
+  $("erstattung").firstElementChild.setAttribute("aria-pressed", num(b.Betrag) < 0);
+  $("zuzweit").firstElementChild.setAttribute("aria-pressed", b["Zu zweit"] === "Ja");
+  $("tag").value = t === "Schulden" ? "" : (b.Tag || "");
+  setSeg("konto", b.Konto || String(b.Geldfluss).split(" ")[0] || "ING");
+  setSeg("datum", "Anderes…"); $("datum-x").hidden = false; const d = vonSerial(b.Datum); $("datum-x").value = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  $("buchen").textContent = "Änderung speichern"; $("loeschen").hidden = false; $("abbrechen").hidden = false;
+  renderKats(); check(); zeige("buchen");
+}
+function aufKategorie(k, text, tag) {
+  formReset(); pickArt(D.typ[k] === "Einnahme" ? "ein" : "aus"); if (D.typ[k] === "Fix") alleKats = true;
+  kat = k; tagWahl = tag || null; if (text) $("text").value = text; renderKats(); check(); zeige("buchen"); $("betrag").focus();
+}
+
+/* ---------- Fix ---------- */
+const fixAuswahl = {};
+function fixDaten() {
+  const ersterTag = Date.UTC(J, M - 1, 1) / 86400000 + 25569;
+  return D.K.filter(x => x.typ === "Fix" && !FIX_NIE.includes(x.k)).map(x => {
+    const rows = D.Bv.filter(b => b.Zuordnung === x.k && b.Monat === M);
+    const schuld = D.S.find(s => s.Kategorie === x.k && s.Schuld !== "");
+    const letzte = D.Bv.filter(b => b.Zuordnung === x.k).sort((a, b) => b.Datum - a.Datum)[0];
+    let vorschlag = letzte ? num(letzte.Betrag) : x.betrag;
+    let aus = false, info = "";
+    if (schuld) {
+      const offen = num(schuld.Offen);
+      if (offen <= 0.005) { aus = true; info = "abbezahlt"; } else vorschlag = Math.min(vorschlag, offen);
+      if (typeof schuld["Erste Rate"] === "number" && schuld["Erste Rate"] > ersterTag + 27) { aus = true; info = "ab " + kurz(schuld["Erste Rate"]); }
+    }
+    return { k: x.k, auto: x.auto, plan: x.betrag, rows, vorschlag: r2(vorschlag), aus, info, ersterTag };
+  }).filter(f => f.rows.length || ((f.plan > 0 || f.auto) && !(f.aus && f.info === "abbezahlt")));
+}
+function renderFix() {
+  $("fix-titel").textContent = "Fixkosten " + MONATE[M - 1];
+  $("fixliste").innerHTML = "";
+  const F = fixDaten();
+  F.forEach(f => {
+    if (fixAuswahl[f.k] === undefined) fixAuswahl[f.k] = { sel: f.auto && !f.rows.length && !f.aus, b: f.vorschlag };
+    const st = fixAuswahl[f.k];
+    const li = document.createElement("div"); li.className = "li";
+    const box = document.createElement("button"); box.type = "button"; box.className = "box" + (f.rows.length ? " done" : "");
+    const gebucht = f.rows.length > 0;
+    box.setAttribute("aria-pressed", gebucht || st.sel); box.textContent = gebucht || st.sel ? "✓" : ""; box.setAttribute("aria-label", "Buchen: " + f.k);
+    if (f.aus && !gebucht) { box.disabled = true; box.style.opacity = ".35"; }
+    box.onclick = () => { if (gebucht || f.aus) return; st.sel = !st.sel; renderFix(); };
+    const t = document.createElement("div"); t.className = "t";
+    const ab = f.rows.filter(r => r.Abgebucht !== "" && r.Abgebucht !== null);
+    t.innerHTML = `<b>${f.k}</b><small>${gebucht ? (ab.length === f.rows.length ? "abgebucht " + ab.map(r => typeof r.Abgebucht === "number" ? mitZeit(r.Abgebucht) : "✓").join(", ") : "gebucht, noch nicht abgebucht") : (f.aus ? f.info : (f.auto ? "automatisch vorausgewählt" : "Betrag prüfen"))}</small>`;
+    const right = document.createElement("div"); right.style.cssText = "display:flex;flex-direction:column;gap:4px;align-items:flex-end";
+    if (!gebucht) {
+      const inp = document.createElement("input"); inp.className = "amt"; inp.inputMode = "decimal"; inp.value = st.b.toLocaleString("de-DE", { minimumFractionDigits: 2 });
+      inp.setAttribute("aria-label", "Betrag " + f.k); inp.onchange = () => { st.b = r2(num(inp.value)); renderFixBtn(); };
+      if (f.aus) inp.disabled = true;
+      right.appendChild(inp);
+    } else {
+      f.rows.forEach(r => {
+        const zeile = document.createElement("div"); zeile.style.cssText = "display:flex;gap:6px;align-items:center";
+        const s = document.createElement("span"); s.className = "num"; s.style.fontSize = "13px"; s.textContent = eur(r.Betrag);
+        const p = document.createElement("button"); p.type = "button";
+        const istAb = r.Abgebucht !== "" && r.Abgebucht !== null;
+        p.className = "pill " + (istAb ? "ok" : "wait"); p.textContent = istAb ? "✓ abgebucht" : "abbuchen";
+        p.onclick = () => abbuchen(r, !istAb);
+        zeile.append(s, p); right.appendChild(zeile);
+      });
+    }
+    li.append(box, t, right); $("fixliste").appendChild(li);
+  });
+  renderFixBtn();
+}
+function renderFixBtn() {
+  const n = fixDaten().filter(f => !f.rows.length && !f.aus && fixAuswahl[f.k] && fixAuswahl[f.k].sel);
+  $("fixbuchen").disabled = !n.length;
+  $("fixbuchen").textContent = n.length ? `${n.length} buchen · ${eur(n.reduce((s, f) => s + fixAuswahl[f.k].b, 0))}` : "Nichts ausgewählt";
+}
+$("fixbuchen").onclick = async () => {
+  const n = fixDaten().filter(f => !f.rows.length && !f.aus && fixAuswahl[f.k] && fixAuswahl[f.k].sel);
+  const objs = n.map(f => ({ Text: f.k, Betrag: fixAuswahl[f.k].b, Datum: f.ersterTag, Kategorie: f.k, Konto: D.std[f.k] || "ING" }));
+  const ok = await aktion("Bucht Fixkosten…", async () => { await zeilenSchreiben("tblBuchungen", "Buchungen", D.bHdr, D.bAdr, D.B, objs, B_EINGABE); });
+  if (ok) { n.forEach(f => delete fixAuswahl[f.k]); toast(`${objs.length} Fixkosten gebucht (01.${String(M).padStart(2, "0")}.)`); await laden("Aktualisiert…"); }
+};
+async function abbuchen(r, an) {
+  const wert = an ? serial(new Date()) : "";
+  const ok = await aktion(an ? "Markiert abgebucht…" : "Nimmt zurück…", async () => { await pruefen(r._i, r.Text, r.Betrag); await patchZeile("Buchungen", D.bAdr, D.bHdr, r._i, { Abgebucht: wert }); });
+  if (ok) { toast(an ? `${String(r.Text).trim()}: abgebucht ${mitZeit(wert)}` : `${String(r.Text).trim()}: nicht mehr abgebucht`); await laden("Aktualisiert…"); }
+}
+
+/* ---------- Kontocheck ---------- */
+const ist = { ING: "", TR: "", Bargeld: "" };
+function renderKonten() {
+  $("konten").innerHTML = "";
+  ["ING", "TR", "Bargeld"].forEach(k => {
+    const soll = D.app[k];
+    const w = document.createElement("div"); w.className = "konto";
+    w.innerHTML = `<div><div class="n">${k}</div><div class="soll num">App sollte zeigen: ${eur(soll)}</div></div>`;
+    const inp = document.createElement("input"); inp.className = "amt"; inp.style.width = "112px"; inp.inputMode = "decimal"; inp.placeholder = "Bank-App"; inp.value = ist[k]; inp.setAttribute("aria-label", "Saldo " + k);
+    const d = document.createElement("div"); d.className = "diff";
+    const upd = () => {
+      ist[k] = inp.value;
+      if (!inp.value.trim()) { d.textContent = ""; d.className = "diff"; }
+      else { const diff = r2(num(inp.value) - soll); if (Math.abs(diff) < 0.005) { d.textContent = "✓ stimmt"; d.className = "diff ok"; } else { d.textContent = `Differenz ${diff > 0 ? "+" : "−"}${eur(Math.abs(diff))} · etwas nicht gebucht?`; d.className = "diff bad num"; } }
+      $("checkspeichern").disabled = !["ING", "TR", "Bargeld"].every(x => String(ist[x]).trim() !== "");
+    };
+    inp.oninput = upd; upd(); w.append(inp, d); $("konten").appendChild(w);
+  });
+  const letzt = D.KA.filter(r => typeof r.Datum === "number").sort((a, b) => b.Datum - a.Datum)[0];
+  $("letzter-check").textContent = letzt ? `Letzter Kontocheck: ${mitZeit(letzt.Datum)} · Rest ${eur(num(letzt.Rest))}` : "";
+}
+$("checkspeichern").onclick = async () => {
+  const o = { Datum: serial(new Date()), ING: r2(num(ist.ING)), TR: r2(num(ist.TR)), Bargeld: r2(num(ist.Bargeld)) };
+  const ok = await aktion("Speichert Kontocheck…", async () => { await zeilenSchreiben("tblKasse", "Kontocheck", D.kHdr, D.kAdr, D.KA, [o], ["Datum", "ING", "TR", "Bargeld"]); });
+  if (ok) { ist.ING = ist.TR = ist.Bargeld = ""; toast("Kontocheck gespeichert · " + mitZeit(o.Datum)); await laden("Aktualisiert…"); }
+};
+
+/* ---------- Übersicht ---------- */
+function renderUebersicht() {
+  $("budget-titel").textContent = "Budget " + MONATE[M - 1];
+  $("budgets").innerHTML = ""; let rest = 0;
+  D.K.filter(x => x.typ === "Budget").forEach(x => {
+    const used = D.Bv.filter(b => b.Zuordnung === x.k && b.Monat === M).reduce((s, b) => s + num(b.Betrag), 0), plan = x.betrag;
+    rest += plan - used; const over = used > plan;
+    const w = document.createElement("div"); w.style.cssText = "display:flex;flex-direction:column;gap:5px";
+    w.innerHTML = `<div class="bline"><span>${x.k}</span><span class="num ${over ? "over" : ""}">${over ? eur(used - plan) + " drüber" : "noch " + eur(plan - used)}</span></div><div class="bar"><i style="width:${plan ? Math.min(100, used / plan * 100) : 100}%;${over ? "--k:var(--schuld)" : ""}"></i></div>`;
+    $("budgets").appendChild(w);
+  });
+  $("k-budget").textContent = eur(rest); $("k-budget").classList.toggle("neg", rest < 0);
+  $("k-zv").textContent = eur(D.zv);
+  $("letzte").innerHTML = "";
+  D.Bv.slice().sort((a, b) => (b.Datum - a.Datum) || (b._i - a._i)).slice(0, 12).forEach(b => {
+    const v = TYPFARBE[b.Typ] || "--line";
+    const li = document.createElement("div"); li.className = "li tap"; li.tabIndex = 0; li.setAttribute("role", "button");
+    li.innerHTML = `<span class="pill" style="background:color-mix(in srgb, var(${v}) 22%, transparent);color:var(${v})"></span><div class="t"><b></b><small></small></div><span class="num"></span>`;
+    li.children[0].textContent = b.Zuordnung || "?"; li.querySelector("b").textContent = String(b.Text).trim();
+    li.querySelector("small").textContent = `${typeof b.Datum === "number" ? kurz(b.Datum) : "ohne Datum"} · ${b.Geldfluss || b.Konto || ""}${b.Tag ? " · " + b.Tag : ""}`;
+    li.lastElementChild.textContent = eur(b.Betrag);
+    li.onclick = () => editiere(b); li.onkeydown = e => { if (e.key === "Enter") editiere(b); };
+    $("letzte").appendChild(li);
+  });
+  $("ruecklagen").innerHTML = "";
+  D.R.slice().sort((a, b) => b.saldo - a.saldo).forEach(r => {
+    const li = document.createElement("div"); li.className = "li tap"; li.tabIndex = 0; li.setAttribute("role", "button"); li.style.gridTemplateColumns = "1fr auto";
+    li.innerHTML = `<div class="t"><b></b></div><span class="num ${r.saldo < 0 ? "neg" : ""}">${eur(r.saldo)}</span>`;
+    li.querySelector("b").textContent = r.k; li.onclick = () => aufKategorie(r.k);
+    $("ruecklagen").appendChild(li);
+  });
+}
+
+/* ---------- Schulden ---------- */
+function alleSchulden() { return D.S.filter(s => String(s.Schuld).trim() !== "").map(s => ({ ...s, Offen: num(s.Offen), Bezahlt: num(s.Bezahlt), Gesamt: num(s.Gesamt) })); }
+function privatSchulden() { return alleSchulden().filter(s => !s.Kategorie && s.Tag && s.Offen > 0.005); }
+function renderSchulden() {
+  $("schuldliste").innerHTML = "";
+  const S = alleSchulden();
+  if (!S.length) $("schuldliste").innerHTML = '<span class="hint">Keine Schulden eingetragen</span>';
+  S.forEach(s => {
+    const w = document.createElement("div"); w.className = "schuld";
+    w.innerHTML = `<div class="kopf"><b></b><span class="num">${s.Offen > 0.005 ? "offen " + eur(s.Offen) : "abbezahlt ✓"}</span></div><div class="bar"><i style="width:${s.Gesamt ? Math.min(100, s.Bezahlt / s.Gesamt * 100) : 0}%;--k:var(--einnahme)"></i></div><span class="hint num">${eur(s.Bezahlt)} von ${eur(s.Gesamt)} bezahlt · ${s.Kategorie ? s.Kategorie + " (Fix)" : "privat"}</span>`;
+    w.querySelector("b").textContent = s.Schuld;
+    if (s.Offen > 0.005) {
+      const zb = document.createElement("button"); zb.type = "button"; zb.className = "chip"; zb.style.alignSelf = "flex-start";
+      if (!s.Kategorie) { zb.textContent = "Zahlen"; zb.onclick = () => aufKategorie("Schulden", "Rückzahlung " + s.Schuld, s.Tag); }
+      else { zb.textContent = "Rate läuft über Fix"; zb.onclick = () => zeige("fix"); }
+      w.appendChild(zb);
+    }
+    $("schuldliste").appendChild(w);
+  });
+}
+$("neuschuld-btn").onclick = () => { $("neuschuld").hidden = !$("neuschuld").hidden; $("neuschuld-btn").textContent = $("neuschuld").hidden ? "+ Neue Schuld" : "Abbrechen"; };
+$("schuldform").addEventListener("submit", async e => {
+  e.preventDefault();
+  const n = $("s-name").value.trim(), g = r2(num($("s-gesamt").value));
+  if (!n || !(g > 0)) { toast("Name und Gesamtbetrag eintragen", true); return; }
+  if (alleSchulden().some(s => s.Tag === n || s.Schuld === n)) { toast("Diesen Namen gibt es schon", true); return; }
+  const o = { Schuld: n, Tag: n, Kategorie: "", "Erste Rate": "", Gesamt: g, "Vorher bezahlt": 0 };
+  const ok = await aktion("Legt Schuld an…", async () => { await zeilenSchreiben("tblSchulden", "Schulden", D.sHdr, D.sAdr, D.S, [o], ["Schuld", "Tag", "Kategorie", "Gesamt"]); });
+  if (ok) { $("schuldform").reset(); $("neuschuld").hidden = true; $("neuschuld-btn").textContent = "+ Neue Schuld"; toast(`Schuld "${n}" angelegt`); await laden("Aktualisiert…"); }
+});
+
+/* ---------- Einstellungen ---------- */
+$("btn-set").onclick = () => { $("pfad").value = pfad; zeige("set"); };
+$("btn-zurueck").onclick = () => zeige("buchen");
+$("pfad-ok").onclick = async () => { const p = $("pfad").value.trim().replace(/^\/+/, ""); if (!p) return; pfad = p; ls.set("pfad", p); ITEM = null; aktuell = "buchen"; await laden(); };
+$("btn-logout").onclick = () => { ls.del("tok"); ITEM = null; D = null; zeigeLogin(); };
+$("btn-reload").onclick = () => laden("Aktualisiert…");
+$("btn-login").onclick = login;
+
+function alles() { renderChips(); renderKats(); check(); renderFix(); renderKonten(); renderUebersicht(); renderSchulden(); }
+
+(async () => {
+  await redirectVerarbeiten();
+  if (await token().catch(() => null)) await laden(); else zeigeLogin();
+})();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && D && !edit && !$("betrag").value) laden("Aktualisiert…"); });
+</script>
+</body>
+</html>

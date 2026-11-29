@@ -1,0 +1,10 @@
+{
+  "name": "Finanzen",
+  "short_name": "Finanzen",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#171A26",
+  "theme_color": "#171A26",
+  "lang": "de"
+}
