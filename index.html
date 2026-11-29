@@ -46,6 +46,15 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible { outli
 .betrag { display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 6px 0 0; }
 .betrag input { background: none; border: 0; color: var(--fg); font: 700 44px var(--f-ui); width: 200px; text-align: right; font-variant-numeric: tabular-nums; }
 .betrag span { font-size: 28px; color: var(--muted); }
+.vz { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); font: 700 22px var(--f-ui); cursor: pointer; align-self: center; }
+.vz[aria-pressed="true"] { background: color-mix(in srgb, var(--schuld) 25%, var(--panel2)); color: var(--schuld); border-color: var(--schuld); }
+.betrag.neg input { color: var(--schuld); }
+.warte { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--budget) 20%, transparent); color: var(--budget); white-space: nowrap; }
+.kpi.tap { cursor: pointer; }
+.vrow { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.vrow:last-child { border-bottom: 0; }
+.vrow small { color: var(--muted); font-size: 12px; }
+.vrow .amt.geaendert { border-color: var(--acc); }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--panel2); border-radius: 12px; padding: 3px; gap: 3px; }
 .seg button { background: none; border: 0; color: var(--muted); font: 600 14px var(--f-ui); padding: 9px 4px; border-radius: 9px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--acc); color: var(--acc-ink); }
@@ -119,7 +128,7 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
 <div class="app" id="app">
   <div class="top">
     <span class="monat" id="monat">Finanzen</span>
-    <div class="topr"><span class="datei" id="datei" hidden></span><button class="iconbtn" id="btn-reload" aria-label="Neu laden" hidden>⟳</button><button class="iconbtn" id="btn-set" aria-label="Einstellungen" hidden>⚙</button></div>
+    <div class="topr"><span class="warte" id="warte" hidden></span><span class="datei" id="datei" hidden></span><button class="iconbtn" id="btn-reload" aria-label="Neu laden" hidden>⟳</button><button class="iconbtn" id="btn-set" aria-label="Einstellungen" hidden>⚙</button></div>
   </div>
 
   <section class="voll" id="s-login">
@@ -130,7 +139,8 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
 
   <!-- BUCHEN -->
   <section class="screen" id="s-buchen" hidden>
-    <div class="betrag"><input id="betrag" inputmode="decimal" placeholder="0,00" aria-label="Betrag" autocomplete="off"><span>€</span></div>
+    <div class="betrag" id="betrag-box"><button type="button" class="vz" id="vz" aria-pressed="false" aria-label="Minus (Erstattung)">±</button><input id="betrag" inputmode="decimal" placeholder="0,00" aria-label="Betrag" autocomplete="off"><span>€</span></div>
+    <span class="hint" id="vz-hint" style="text-align:center" hidden>Minus: Erstattung / Rückzahlung an dich</span>
     <div class="seg" id="art" role="group" aria-label="Art">
       <button type="button" aria-pressed="true" data-art="aus">Ausgabe</button>
       <button type="button" aria-pressed="false" data-art="ein">Einnahme</button>
@@ -161,12 +171,9 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
       </div>
       <input class="txt" id="datum-x" type="date" hidden aria-label="Datum wählen">
       <details class="mehr" id="mehr">
-        <summary>Mehr: Zu zweit, Tag, Erstattung</summary>
-        <div style="display:flex;flex-direction:column;gap:8px">
-          <div class="row2">
-            <div class="seg" id="zuzweit" role="group" aria-label="Zu zweit"><button type="button" aria-pressed="false">Zu zweit</button></div>
-            <div class="seg" id="erstattung" role="group" aria-label="Erstattung"><button type="button" aria-pressed="false">Erstattung (−)</button></div>
-          </div>
+        <summary>Mehr: Zu zweit, Tag</summary>
+        <div class="row2">
+          <div class="seg" id="zuzweit" role="group" aria-label="Zu zweit"><button type="button" aria-pressed="false">Zu zweit</button></div>
           <input class="txt" id="tag" placeholder="Tag (optional)" aria-label="Tag">
         </div>
       </details>
@@ -201,8 +208,9 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
   <section class="screen" id="s-uebersicht" hidden>
     <div class="kpis">
       <div class="kpi" style="--c:var(--budget)"><small>Noch im Budget</small><b id="k-budget"></b></div>
-      <div class="kpi" style="--c:var(--ruecklage)"><small>Noch zu verteilen</small><b id="k-zv"></b></div>
+      <div class="kpi tap" style="--c:var(--ruecklage)" id="kpi-zv" role="button" tabindex="0"><small>Noch zu verteilen ›</small><b id="k-zv"></b></div>
     </div>
+    <button class="cta sec" id="btn-verteilen">Ahorro verteilen (Rücklagen)</button>
     <div class="card" style="--c:var(--budget)"><h3 id="budget-titel">Budget</h3><div id="budgets" style="display:flex;flex-direction:column;gap:10px"></div></div>
     <div class="card"><h3>Letzte Buchungen</h3><span class="hint">Tippen zum Ändern oder Löschen</span><div class="lst" id="letzte"></div></div>
     <div class="card" style="--c:var(--ruecklage)"><h3>Rücklagen</h3><span class="hint">Tippen = darauf buchen</span><div class="lst" id="ruecklagen"></div></div>
@@ -221,6 +229,19 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
         <button class="cta" type="submit">Schuld anlegen</button>
       </form>
     </div>
+  </section>
+
+  <!-- VERTEILEN -->
+  <section class="screen" id="s-verteilen" hidden>
+    <div class="card" style="--c:var(--ruecklage)">
+      <h3>Rücklagen verteilen</h3>
+      <div class="chips" id="v-monate" aria-label="Monat"></div>
+      <div class="restinfo"><span id="v-zv"></span><span>noch offen <b class="num" id="v-offen"></b></span></div>
+      <span class="hint">Betrag pro Fonds für diesen Monat. Grün umrandet = geändert. Leer lassen = 0.</span>
+      <div id="v-liste"></div>
+    </div>
+    <button class="cta" id="v-speichern" disabled>Speichern</button>
+    <button class="cta sec" id="v-zurueck">Zurück</button>
   </section>
 
   <!-- EINSTELLUNGEN -->
@@ -348,11 +369,43 @@ let D = null;
 function zeilen(hdr, body) {
   return (body || []).map((v, i) => { const o = { _i: i }; hdr.forEach((h, j) => { o[h] = v[j]; }); return o; });
 }
+/* ---------- Offline: Warteschlange + letzter Stand ---------- */
+const netzFehler = e => !navigator.onLine || e instanceof TypeError;
+const Q = {
+  alle() { try { return JSON.parse(ls.get("warteschlange") || "[]"); } catch { return []; } },
+  set(a) { ls.set("warteschlange", JSON.stringify(a)); zeigeWarte(); },
+  hier() { return this.alle().filter(x => x.pfad === pfad); }
+};
+function zeigeWarte() { const n = Q.hier().length; $("warte").hidden = !n; $("warte").textContent = "⏳ " + n + " offline"; }
+function cacheSpeichern() { try { ls.set("cache:" + pfad, JSON.stringify({ t: Date.now(), D })); } catch {} }
+function cacheLaden() { try { return JSON.parse(ls.get("cache:" + pfad) || "null"); } catch { return null; } }
+function warteInD() {
+  Q.hier().forEach(o => {
+    const d = vonSerial(o.Datum);
+    D.B.push({ ...o, _i: -1, _offline: true, Zuordnung: o.Kategorie, Typ: D.typ[o.Kategorie] || "", Monat: d.getMonth() + 1,
+      Geldfluss: D.typ[o.Kategorie] === "Umbuchung" ? o.Konto + " → " + String(o.Kategorie).replace("→ ", "") : o.Konto, Abgebucht: "" });
+  });
+}
+function inWarteschlange(objs) {
+  Q.set(Q.alle().concat(objs.map(o => ({ ...o, pfad }))));
+  if (D) { D.B = D.B.filter(b => !b._offline); warteInD(); ableiten(); alles(); }
+  toast(`Offline gespeichert (${objs.length}). Wird automatisch ins Excel übertragen, sobald du Netz hast.`);
+}
+async function warteschlangeSenden() {
+  const q = Q.hier(); if (!q.length) return 0;
+  await zeilenSchreiben("tblBuchungen", "Buchungen", D ? D.bHdr : null, D ? D.bAdr : null, null, q.map(({ pfad: _p, ...o }) => o), B_EINGABE);
+  Q.set(Q.alle().filter(x => x.pfad !== pfad));
+  return q.length;
+}
+addEventListener("online", () => { if (D && Q.hier().length) laden("Überträgt Offline-Buchungen…"); });
+
 async function laden(msg) {
   busy(msg || "Lädt…");
+  let gesendet = 0;
   try {
     D = await mitSession(async () => {
       const g = p => gx("GET", WB() + p);
+      if (Q.hier().length) gesendet = await warteschlangeSenden();
       const [bh, bb, kat, sh, sb, kh, kb, app, zv, rl, std] = await Promise.all([
         g("/tables/tblBuchungen/headerRowRange?$select=values,address"), g("/tables/tblBuchungen/dataBodyRange?$select=values"),
         g("/tables/tblKategorien/dataBodyRange?$select=values"),
@@ -360,7 +413,7 @@ async function laden(msg) {
         g("/tables/tblKasse/headerRowRange?$select=values,address"), g("/tables/tblKasse/dataBodyRange?$select=values"),
         gx("GET", blatt("Kontocheck") + "/range(address='O6:O8')?$select=values"),
         gx("GET", blatt("Handy") + "/range(address='B25')?$select=values"),
-        gx("GET", blatt("Rücklagen") + "/range(address='A9:O40')?$select=values"),
+        gx("GET", blatt("Rücklagen") + "/range(address='A3:O40')?$select=values,formulas"),
         g("/tables/tblStdKonto/dataBodyRange?$select=values")
       ]);
       return {
@@ -370,14 +423,23 @@ async function laden(msg) {
         kHdr: kh.values[0], kAdr: adresse(kh.address), KA: zeilen(kh.values[0], kb.values),
         app: { ING: num(app.values[0][0]), TR: num(app.values[1][0]), Bargeld: num(app.values[2][0]) },
         zv: num(zv.values[0][0]),
-        R: rl.values.filter((r, i) => i % 2 === 0 && r[0] !== "" && r[0] !== "Summe").map(r => ({ k: r[0], saldo: num(r[14]) })),
+        RL: { v: rl.values, f: rl.formulas },
         std: Object.fromEntries(std.values.filter(r => r[0] !== "").map(r => [r[0], r[1]]))
       };
     });
-    ableiten();
+    D.offlineSeit = null;
+    ableiten(); cacheSpeichern();
     zeigeApp(); alles();
-  } catch (e) { fehler(e); }
-  finally { busy(null); }
+    if (gesendet) toast(`${gesendet} Offline-Buchung(en) ins Excel übertragen ✓`);
+  } catch (e) {
+    const c = cacheLaden();
+    if (netzFehler(e) && c) {
+      D = c.D; D.offlineSeit = c.t; D.B = D.B.filter(b => !b._offline); ableiten(); warteInD(); ableiten();
+      zeigeApp(); alles();
+      toast("Offline – Stand von " + new Date(c.t).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + ". Neue Buchungen werden später übertragen.");
+    } else fehler(e);
+  }
+  finally { busy(null); zeigeWarte(); }
 }
 let M = 12, J = 2026;
 function ableiten() {
@@ -386,6 +448,11 @@ function ableiten() {
   if (maxDatum) { const d = vonSerial(maxDatum); if (d.getFullYear() !== J) { J = d.getFullYear(); M = 12; } }
   D.typ = Object.fromEntries(D.K.map(x => [x.k, x.typ]));
   D.Bv = D.B.filter(b => String(b.Text).trim() !== "" || b.Betrag !== "");
+  /* Rücklagen-Matrix: Zeile 3 = Index 0; Fonds ab Zeile 9 (Index 6), jede zweite Zeile */
+  const v = D.RL.v;
+  D.F = [];
+  for (let i = 6; i < v.length; i += 2) { if (v[i][0] === "" || v[i][0] === "Summe") break; D.F.push({ k: v[i][0], i, row: 3 + i }); }
+  D.R = D.F.map(f => ({ k: f.k, saldo: num(v[f.i][14]) }));
 }
 
 /* ---------- Schreiben ---------- */
@@ -401,7 +468,13 @@ async function patchZeile(sheet, adr, hdr, idx, obj) {
   }
 }
 /* schreibt in die erste leere Zeile der Tabelle (vorbereitete Leerzeilen) oder hängt neue Zeilen an */
-async function zeilenSchreiben(tabelle, sheet, hdr, adr, rows, objs, eingabeFelder) {
+async function zeilenSchreiben(tabelle, sheet, hdr, adr, _alt, objs, eingabeFelder) {
+  /* immer frisch lesen: freie Zeilen nie aus einem alten Stand bestimmen */
+  const [h, body] = await Promise.all([
+    gx("GET", WB() + "/tables/" + tabelle + "/headerRowRange?$select=values,address"),
+    gx("GET", WB() + "/tables/" + tabelle + "/dataBodyRange?$select=values")]);
+  hdr = h.values[0]; adr = adresse(h.address);
+  const rows = zeilen(hdr, body.values);
   const frei = rows.filter(r => leer(r, eingabeFelder)).map(r => r._i);
   const idx = [];
   const rest = [];
@@ -531,7 +604,10 @@ function renderChips() {
 }
 function pickArt(a) { art = a; kat = null; tagWahl = null; [...$("art").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.art === a)); renderKats(); check(); }
 $("art").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pickArt(b.dataset.art); });
-seg("konto"); seg("zuzweit"); seg("erstattung");
+seg("konto"); seg("zuzweit");
+let negativ = false;
+function setNeg(v) { negativ = v; $("vz").setAttribute("aria-pressed", v); $("betrag-box").classList.toggle("neg", v); $("vz-hint").hidden = !v; }
+$("vz").onclick = () => setNeg(!negativ);
 seg("datum", b => { $("datum-x").hidden = b.dataset.d !== "x"; if (b.dataset.d === "x" && !$("datum-x").value) $("datum-x").valueAsDate = new Date(); });
 function check() { $("buchen").disabled = !(num($("betrag").value) > 0 && $("text").value.trim() && kat && (D.typ[kat] !== "Schulden" || tagWahl)); }
 ["betrag", "text"].forEach(id => $(id).addEventListener("input", check));
@@ -543,12 +619,12 @@ function gewaehltesDatum() {
 function formReset() {
   $("betrag").value = ""; $("text").value = ""; $("tag").value = ""; kat = null; tagWahl = null; edit = null;
   setSeg("datum", "Heute"); $("datum-x").hidden = true; setSeg("konto", "ING");
-  $("zuzweit").firstElementChild.setAttribute("aria-pressed", "false"); $("erstattung").firstElementChild.setAttribute("aria-pressed", "false");
+  $("zuzweit").firstElementChild.setAttribute("aria-pressed", "false"); setNeg(false);
   $("buchen").textContent = "Buchen"; $("loeschen").hidden = true; $("abbrechen").hidden = true; $("mehr").open = false;
   renderKats(); check();
 }
 function formDaten() {
-  let b = r2(num($("betrag").value)); if (pressed("erstattung")) b = -b;
+  let b = r2(Math.abs(num($("betrag").value))); if (negativ) b = -b;
   return { Text: $("text").value.trim(), Betrag: b, Datum: gewaehltesDatum(), Kategorie: kat, Konto: pressed("konto").textContent,
     "Zu zweit": pressed("zuzweit") ? "Ja" : "", Tag: tagWahl || $("tag").value.trim() };
 }
@@ -560,9 +636,12 @@ $("buchen").onclick = async () => {
     if (ok) { toast(`Geändert: ${o.Text} · ${eur(o.Betrag)}`); formReset(); await laden("Aktualisiert…"); }
     return;
   }
-  let idx = null;
-  const ok = await aktion("Bucht…", async () => { idx = (await zeilenSchreiben("tblBuchungen", "Buchungen", D.bHdr, D.bAdr, D.B, [o], B_EINGABE))[0]; });
-  if (!ok) return;
+  if (!navigator.onLine || D.offlineSeit) { inWarteschlange([o]); formReset(); return; }
+  let idx = null, err = null;
+  busy("Bucht…");
+  try { await mitSession(async () => { idx = (await zeilenSchreiben("tblBuchungen", "Buchungen", D.bHdr, D.bAdr, null, [o], B_EINGABE))[0]; }); }
+  catch (e) { err = e; } finally { busy(null); }
+  if (err) { if (netzFehler(err)) { inWarteschlange([o]); formReset(); } else fehler(err); return; }
   formReset();
   await laden("Aktualisiert…");
   toast(`Gebucht: ${o.Text} · ${eur(o.Betrag)} · ${o.Kategorie}${o.Tag ? " · " + o.Tag : ""}`, false, async () => {
@@ -579,12 +658,14 @@ $("loeschen").onclick = async () => {
 };
 $("abbrechen").onclick = () => { formReset(); zeige("uebersicht"); };
 function editiere(b) {
+  if (b._offline) { toast("Diese Buchung ist noch offline. Ändern geht, sobald sie im Excel ist.", true); return; }
+  if (D.offlineSeit) { toast("Offline: Ändern und Löschen gehen nur mit Netz.", true); return; }
   const t = D.typ[b.Zuordnung] || D.typ[b.Kategorie];
   pickArt(t === "Einnahme" ? "ein" : t === "Umbuchung" ? "um" : "aus");
   if (t === "Fix") alleKats = true;
   edit = b; kat = b.Kategorie || b.Zuordnung; tagWahl = t === "Schulden" ? (b.Tag || null) : null;
   $("betrag").value = Math.abs(num(b.Betrag)).toLocaleString("de-DE", { minimumFractionDigits: 2 }); $("text").value = String(b.Text).trim();
-  $("erstattung").firstElementChild.setAttribute("aria-pressed", num(b.Betrag) < 0);
+  setNeg(num(b.Betrag) < 0);
   $("zuzweit").firstElementChild.setAttribute("aria-pressed", b["Zu zweit"] === "Ja");
   $("tag").value = t === "Schulden" ? "" : (b.Tag || "");
   setSeg("konto", b.Konto || String(b.Geldfluss).split(" ")[0] || "ING");
@@ -660,8 +741,12 @@ function renderFixBtn() {
 $("fixbuchen").onclick = async () => {
   const n = fixDaten().filter(f => !f.rows.length && !f.aus && fixAuswahl[f.k] && fixAuswahl[f.k].sel);
   const objs = n.map(f => ({ Text: f.k, Betrag: fixAuswahl[f.k].b, Datum: f.ersterTag, Kategorie: f.k, Konto: D.std[f.k] || "ING" }));
-  const ok = await aktion("Bucht Fixkosten…", async () => { await zeilenSchreiben("tblBuchungen", "Buchungen", D.bHdr, D.bAdr, D.B, objs, B_EINGABE); });
-  if (ok) { n.forEach(f => delete fixAuswahl[f.k]); toast(`${objs.length} Fixkosten gebucht (01.${String(M).padStart(2, "0")}.)`); await laden("Aktualisiert…"); }
+  if (!navigator.onLine || D.offlineSeit) { n.forEach(f => delete fixAuswahl[f.k]); inWarteschlange(objs); return; }
+  let err = null; busy("Bucht Fixkosten…");
+  try { await mitSession(async () => { await zeilenSchreiben("tblBuchungen", "Buchungen", D.bHdr, D.bAdr, null, objs, B_EINGABE); }); }
+  catch (e) { err = e; } finally { busy(null); }
+  if (err) { if (netzFehler(err)) { n.forEach(f => delete fixAuswahl[f.k]); inWarteschlange(objs); } else fehler(err); return; }
+  n.forEach(f => delete fixAuswahl[f.k]); toast(`${objs.length} Fixkosten gebucht (01.${String(M).padStart(2, "0")}.)`); await laden("Aktualisiert…");
 };
 async function abbuchen(r, an) {
   const wert = an ? serial(new Date()) : "";
@@ -760,6 +845,78 @@ $("schuldform").addEventListener("submit", async e => {
   if (ok) { $("schuldform").reset(); $("neuschuld").hidden = true; $("neuschuld-btn").textContent = "+ Neue Schuld"; toast(`Schuld "${n}" angelegt`); await laden("Aktualisiert…"); }
 });
 
+/* ---------- Verteilen (Rücklagen-Matrix: Spalte C = Januar … N = Dezember) ---------- */
+const MK = ["Jan","Feb","Mär","Apr","Mai","Jun","Jul","Aug","Sep","Okt","Nov","Dez"];
+let vMonat = null, vNeu = {};
+const vCol = m => 1 + m;
+const vAlt = (f, m) => { const x = D.RL.v[f.i][vCol(m)]; return x === "" ? 0 : num(x); };
+function vStandardMonat() {
+  const v = D.RL.v;
+  for (let m = 12; m >= 1; m--) { const zv = v[1][vCol(m)], off = v[3][vCol(m)]; if (zv !== "" && off !== "" && Math.abs(num(off)) > 0.004) return m; }
+  return M;
+}
+function vOffen() {
+  const v = D.RL.v, c = vCol(vMonat);
+  const delta = Object.entries(vNeu).reduce((s, [k, val]) => s + val - vAlt(D.F.find(x => x.k === k), vMonat), 0);
+  const offen = v[3][c] === "" ? null : r2(num(v[3][c]) - delta);
+  $("v-offen").textContent = offen === null ? "–" : eur(offen);
+  $("v-offen").classList.toggle("neg", offen !== null && offen < -0.004);
+  const n = Object.keys(vNeu).length;
+  $("v-speichern").disabled = !n || !!D.offlineSeit;
+  $("v-speichern").textContent = D.offlineSeit ? "Offline – Speichern nur mit Netz" : (n ? `${n} Änderung(en) speichern` : "Speichern");
+}
+function renderVerteilen() {
+  if (!D) return;
+  if (!vMonat) vMonat = vStandardMonat();
+  const v = D.RL.v, c = vCol(vMonat);
+  $("v-monate").innerHTML = "";
+  for (let m = 1; m <= 12; m++) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip";
+    const off = v[3][vCol(m)];
+    b.textContent = MK[m - 1] + (off !== "" && Math.abs(num(off)) > 0.004 ? " •" : "");
+    b.setAttribute("aria-pressed", m === vMonat);
+    b.onclick = () => { vMonat = m; vNeu = {}; renderVerteilen(); };
+    $("v-monate").appendChild(b);
+  }
+  $("v-zv").textContent = v[1][c] === "" ? MK[vMonat - 1] + ": noch kein Gehalt" : "Zum Verteilen " + MK[vMonat - 1] + " " + eur(num(v[1][c]));
+  $("v-liste").innerHTML = "";
+  D.F.forEach(f => {
+    const w = document.createElement("div"); w.className = "vrow";
+    const alt = v[f.i][c], formel = String(D.RL.f[f.i][c]).startsWith("=");
+    w.innerHTML = `<div><b></b><br><small class="num"></small></div>`;
+    w.querySelector("b").textContent = f.k;
+    w.querySelector("small").textContent = "Saldo " + eur(num(v[f.i][14])) + (formel ? " · Formel " + D.RL.f[f.i][c] : "");
+    const inp = document.createElement("input"); inp.className = "amt"; inp.inputMode = "decimal"; inp.placeholder = "0,00"; inp.setAttribute("aria-label", "Betrag " + f.k);
+    const cur = f.k in vNeu ? vNeu[f.k] : (alt === "" ? null : num(alt));
+    inp.value = cur === null ? "" : cur.toLocaleString("de-DE", { minimumFractionDigits: 2 });
+    inp.classList.toggle("geaendert", f.k in vNeu);
+    inp.onchange = () => {
+      const n = inp.value.trim() === "" ? 0 : r2(num(inp.value));
+      if (Math.abs(n - vAlt(f, vMonat)) < 0.005) delete vNeu[f.k]; else vNeu[f.k] = n;
+      inp.classList.toggle("geaendert", f.k in vNeu); vOffen();
+    };
+    w.append(inp); $("v-liste").appendChild(w);
+  });
+  vOffen();
+}
+$("v-speichern").onclick = async () => {
+  const m = vMonat, c = vCol(m), sp = spalte(c), aend = Object.entries(vNeu);
+  const ok = await aktion("Speichert Verteilung…", async () => {
+    const kontrolle = await gx("GET", blatt("Rücklagen") + "/range(address='A3:" + sp + "40')?$select=values");
+    if (kontrolle.values[0][c] !== MK[m - 1]) throw new Error("Rücklagen-Blatt hat sich geändert (Monatsspalte). Bitte neu laden.");
+    for (const [k, val] of aend) {
+      const f = D.F.find(x => x.k === k);
+      if (kontrolle.values[f.i][0] !== k) throw new Error("Rücklagen-Blatt hat sich geändert (" + k + "). Bitte neu laden.");
+      await gx("PATCH", blatt("Rücklagen") + "/range(address='" + sp + f.row + "')", { values: [[val === 0 ? "" : val]] });
+    }
+  });
+  if (ok) { vNeu = {}; toast(`Verteilung ${MK[m - 1]} gespeichert (${aend.length})`); await laden("Aktualisiert…"); }
+};
+function oeffneVerteilen() { vNeu = {}; vMonat = null; renderVerteilen(); zeige("verteilen"); }
+$("btn-verteilen").onclick = oeffneVerteilen;
+$("kpi-zv").onclick = oeffneVerteilen; $("kpi-zv").onkeydown = e => { if (e.key === "Enter") oeffneVerteilen(); };
+$("v-zurueck").onclick = () => { vNeu = {}; zeige("uebersicht"); };
+
 /* ---------- Einstellungen ---------- */
 $("btn-set").onclick = () => { $("pfad").value = pfad; zeige("set"); };
 $("btn-zurueck").onclick = () => zeige("buchen");
@@ -768,11 +925,13 @@ $("btn-logout").onclick = () => { ls.del("tok"); ITEM = null; D = null; zeigeLog
 $("btn-reload").onclick = () => laden("Aktualisiert…");
 $("btn-login").onclick = login;
 
-function alles() { renderChips(); renderKats(); check(); renderFix(); renderKonten(); renderUebersicht(); renderSchulden(); }
+function alles() { renderChips(); renderKats(); check(); renderFix(); renderKonten(); renderUebersicht(); renderSchulden(); renderVerteilen(); }
 
 (async () => {
-  await redirectVerarbeiten();
-  if (await token().catch(() => null)) await laden(); else zeigeLogin();
+  zeigeWarte();
+  await redirectVerarbeiten().catch(() => {});
+  const t = await token().catch(e => netzFehler(e) ? "offline" : null);
+  if (t || cacheLaden()) await laden(); else zeigeLogin();
 })();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && D && !edit && !$("betrag").value) laden("Aktualisiert…"); });
 </script>
