@@ -221,11 +221,21 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
     <div class="card" style="--c:var(--schuld)"><h3>Schulden</h3><div id="schuldliste"></div></div>
     <button class="cta sec" id="neuschuld-btn">+ Neue Schuld</button>
     <div class="card" id="neuschuld" hidden style="--c:var(--schuld)">
-      <h3>Neue private Schuld</h3>
+      <h3>Neue Schuld</h3>
       <form class="neu" id="schuldform">
-        <label class="f">Name<input class="txt" id="s-name" placeholder="z. B. Leihgabe Toni" required></label>
-        <label class="f">Gesamt €<input class="txt" id="s-gesamt" inputmode="decimal" placeholder="0,00" required></label>
-        <span class="hint">Ratenzahlungen (mit eigener Fixkosten-Zeile) legst du vorerst am PC an.</span>
+        <label class="f">Name<input class="txt" id="s-name" placeholder="z. B. Fernseher" required></label>
+        <div class="seg" id="s-art" role="group" aria-label="Art der Schuld">
+          <button type="button" aria-pressed="true" data-a="rate">Ratenzahlung</button><button type="button" aria-pressed="false" data-a="privat">Privat</button>
+        </div>
+        <div class="row2">
+          <label class="f">Gesamt €<input class="txt" id="s-gesamt" inputmode="decimal" placeholder="0,00" required></label>
+          <label class="f">Schon bezahlt €<input class="txt" id="s-bez" inputmode="decimal" placeholder="0,00"></label>
+        </div>
+        <div class="row2" id="s-rate-box">
+          <label class="f">Rate / Monat €<input class="txt" id="s-rate" inputmode="decimal" placeholder="0,00"></label>
+          <label class="f">Erste Rate<select class="txt" id="s-start"></select></label>
+        </div>
+        <span class="hint" id="s-hinweis"></span>
         <button class="cta" type="submit">Schuld anlegen</button>
       </form>
     </div>
@@ -251,6 +261,20 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
       <label class="f">Pfad in OneDrive<input class="txt" id="pfad" autocomplete="off"></label>
       <span class="hint">Test: Escritorio/Finanzen/App-Prueba/Prueba App 2026.xlsm</span>
       <button class="cta" id="pfad-ok">Speichern und laden</button>
+    </div>
+    <div class="card" style="--c:var(--gold)">
+      <h3>Monat abschließen</h3>
+      <span class="hint" id="ma-info"></span>
+      <div class="hint" id="ma-warn" style="white-space:pre-line" hidden></div>
+      <button class="cta sec" id="ma-btn"></button>
+    </div>
+    <div class="card" style="--c:var(--gold)">
+      <h3>Jahr übernehmen</h3>
+      <span class="hint">In der Datei des neuen Jahres ausführen. Liest die Vorjahres-Datei, ändert sie nicht.</span>
+      <label class="f">Vorjahres-Datei<input class="txt" id="ju-pfad" autocomplete="off"></label>
+      <button class="cta sec" id="ju-pruefen">Prüfen</button>
+      <div class="hint" id="ju-ergebnis" style="white-space:pre-line" hidden></div>
+      <button class="cta" id="ju-los" hidden>Übernehmen</button>
     </div>
     <button class="cta sec" id="btn-zurueck">Zurück</button>
     <button class="cta warn" id="btn-logout">Abmelden</button>
@@ -416,6 +440,8 @@ async function laden(msg) {
         gx("GET", blatt("Rücklagen") + "/range(address='A3:O40')?$select=values,formulas"),
         g("/tables/tblStdKonto/dataBodyRange?$select=values")
       ]);
+      const kk = await gx("GET", blatt("Kategorien") + "/range(address='K4:K5')?$select=values");
+      const blaetter = await gx("GET", WB() + "/worksheets?$select=name");
       return {
         bHdr: bh.values[0], bAdr: adresse(bh.address), B: zeilen(bh.values[0], bb.values),
         K: kat.values.filter(r => r[0] !== "").map(r => ({ k: r[0], typ: r[1], betrag: num(r[2]), auto: r[3] === "Ja" })),
@@ -424,6 +450,8 @@ async function laden(msg) {
         app: { ING: num(app.values[0][0]), TR: num(app.values[1][0]), Bargeld: num(app.values[2][0]) },
         zv: num(zv.values[0][0]),
         RL: { v: rl.values, f: rl.formulas },
+        abgeschlossen: kk.values[0][0], abgNr: num(kk.values[1][0]),
+        jahr: +(blaetter.value.map(x => x.name).find(n => /^\d{4}$/.test(n)) || 0),
         std: Object.fromEntries(std.values.filter(r => r[0] !== "").map(r => [r[0], r[1]]))
       };
     });
@@ -443,9 +471,9 @@ async function laden(msg) {
 }
 let M = 12, J = 2026;
 function ableiten() {
+  /* Jahr = Name des Jahresblatts; anderes Jahr als heute -> Januar (Folgejahr) bzw. Dezember (Vorjahr) */
   const jetzt = new Date(); M = jetzt.getMonth() + 1; J = jetzt.getFullYear();
-  const maxDatum = Math.max(0, ...D.B.map(b => typeof b.Datum === "number" ? b.Datum : 0));
-  if (maxDatum) { const d = vonSerial(maxDatum); if (d.getFullYear() !== J) { J = d.getFullYear(); M = 12; } }
+  if (D.jahr && D.jahr !== J) { M = D.jahr > J ? 1 : 12; J = D.jahr; }
   D.typ = Object.fromEntries(D.K.map(x => [x.k, x.typ]));
   D.Bv = D.B.filter(b => String(b.Text).trim() !== "" || b.Betrag !== "");
   /* Rücklagen-Matrix: Zeile 3 = Index 0; Fonds ab Zeile 9 (Index 6), jede zweite Zeile */
@@ -834,15 +862,44 @@ function renderSchulden() {
     $("schuldliste").appendChild(w);
   });
 }
-$("neuschuld-btn").onclick = () => { $("neuschuld").hidden = !$("neuschuld").hidden; $("neuschuld-btn").textContent = $("neuschuld").hidden ? "+ Neue Schuld" : "Abbrechen"; };
+$("neuschuld-btn").onclick = () => { $("neuschuld").hidden = !$("neuschuld").hidden; $("neuschuld-btn").textContent = $("neuschuld").hidden ? "+ Neue Schuld" : "Abbrechen"; if (!$("neuschuld").hidden) { startMonate(); schuldArtUI(); } };
+function schuldArtUI() {
+  const rate = pressed("s-art").dataset.a === "rate";
+  $("s-rate-box").hidden = !rate;
+  $("s-hinweis").textContent = rate ? "Legt auch die Fixkosten „Rate <Name>“ an (Auto). Fix schlägt sie ab der ersten Rate jeden Monat vor."
+    : "Zahlungen später: Buchen → Kategorie Schulden → diese Schuld wählen.";
+}
+seg("s-art", schuldArtUI);
+function startMonate() {
+  const s = $("s-start"); s.innerHTML = "";
+  MONATE.forEach((m, i) => { const o = document.createElement("option"); o.value = String(i + 1); o.textContent = m + " " + J; s.appendChild(o); });
+  const h = new Date(); s.value = String(h.getFullYear() === J ? h.getMonth() + 1 : 1);
+}
 $("schuldform").addEventListener("submit", async e => {
   e.preventDefault();
-  const n = $("s-name").value.trim(), g = r2(num($("s-gesamt").value));
-  if (!n || !(g > 0)) { toast("Name und Gesamtbetrag eintragen", true); return; }
-  if (alleSchulden().some(s => s.Tag === n || s.Schuld === n)) { toast("Diesen Namen gibt es schon", true); return; }
-  const o = { Schuld: n, Tag: n, Kategorie: "", "Erste Rate": "", Gesamt: g, "Vorher bezahlt": 0 };
-  const ok = await aktion("Legt Schuld an…", async () => { await zeilenSchreiben("tblSchulden", "Schulden", D.sHdr, D.sAdr, D.S, [o], ["Schuld", "Tag", "Kategorie", "Gesamt"]); });
-  if (ok) { $("schuldform").reset(); $("neuschuld").hidden = true; $("neuschuld-btn").textContent = "+ Neue Schuld"; toast(`Schuld "${n}" angelegt`); await laden("Aktualisiert…"); }
+  const rate = pressed("s-art").dataset.a === "rate";
+  const n = $("s-name").value.trim(), g = r2(num($("s-gesamt").value)), bez = r2(num($("s-bez").value));
+  if (!n || n.includes('"')) { toast("Name fehlt (ohne Anführungszeichen)", true); return; }
+  if (!(g > 0)) { toast("Gesamt fehlt oder ist nicht lesbar", true); return; }
+  if (alleSchulden().some(s => s.Schuld === n || s.Tag === n)) { toast("Diese Schuld gibt es schon", true); return; }
+  let kat = "", rb = 0, start = "";
+  if (rate) {
+    kat = "Rate " + n; rb = r2(num($("s-rate").value));
+    if (!(rb > 0)) { toast("Rate / Monat fehlt oder ist nicht lesbar", true); return; }
+    if (D.K.some(x => x.k === kat)) { toast(`Kategorie „${kat}“ gibt es schon`, true); return; }
+    start = Date.UTC(J, Number($("s-start").value) - 1, 1) / 86400000 + 25569;
+  }
+  const o = { Schuld: n, Tag: n, Kategorie: kat, "Erste Rate": start, Gesamt: g, "Vorher bezahlt": bez };
+  const ok = await aktion("Legt Schuld an…", async () => {
+    if (rate) await fixAnlegen(kat, rb);   /* zuerst: die Kategorie muss existieren */
+    await ohneSchutz("Schulden", () => zeilenSchreiben("tblSchulden", "Schulden", null, null, null, [o], ["Schuld", "Tag", "Kategorie", "Gesamt"]));
+  });
+  if (ok) {
+    const ab = MONATE[Number($("s-start").value) - 1];
+    $("schuldform").reset(); $("neuschuld").hidden = true; $("neuschuld-btn").textContent = "+ Neue Schuld";
+    toast(rate ? `${n} angelegt · Fixkosten ${kat} ${eur(rb)} ab ${ab}` : `${n} angelegt`);
+    await laden("Aktualisiert…");
+  }
 });
 
 /* ---------- Verteilen (Rücklagen-Matrix: Spalte C = Januar … N = Dezember) ---------- */
@@ -917,15 +974,254 @@ $("btn-verteilen").onclick = oeffneVerteilen;
 $("kpi-zv").onclick = oeffneVerteilen; $("kpi-zv").onkeydown = e => { if (e.key === "Enter") oeffneVerteilen(); };
 $("v-zurueck").onclick = () => { vNeu = {}; zeige("uebersicht"); };
 
+/* ---------- Blattschutz / Jahresblatt ---------- */
+async function ohneSchutz(sheet, fn) {
+  const p = await gx("GET", blatt(sheet) + "/protection");
+  if (p.protected) await gx("POST", blatt(sheet) + "/protection/unprotect", {});
+  try { return await fn(); }
+  finally { if (p.protected) await gx("POST", blatt(sheet) + "/protection/protect", { options: p.options }); }
+}
+async function jahresBlatt() {
+  const ws = await gx("GET", WB() + "/worksheets?$select=name");
+  const j = ws.value.map(x => x.name).find(n => /^\d{4}$/.test(n));
+  if (!j) throw new Error("Jahresblatt nicht gefunden");
+  return j;
+}
+
+/* ---------- FixAnlegen (wie das Makro): Kategorie + Zeile im Jahresblatt + Zeile in der Fixkosten-Liste auf Start ---------- */
+async function fixAnlegen(kat, betrag) {
+  await ohneSchutz("Kategorien", async () => {
+    const kb = await gx("GET", WB() + "/tables/tblKategorien/dataBodyRange?$select=values");
+    let letzte = -1; kb.values.forEach((r, i) => { if (r[1] === "Fix") letzte = i; });
+    await gx("POST", WB() + "/tables/tblKategorien/rows/add", { index: letzte + 1, values: [[kat, "Fix", betrag, "Ja"]] });
+  });
+  const jahr = await jahresBlatt();
+  await ohneSchutz(jahr, async () => {
+    const a = await gx("GET", blatt(jahr) + "/range(address='A1:A300')?$select=values");
+    const s = a.values.findIndex(r => r[0] === "Sonstige");      /* Excel-Zeile von "Sonstige" = s + 1 */
+    if (s < 1) throw new Error("Zeile „Sonstige“ im Jahresblatt nicht gefunden");
+    const r = s, alt = String(a.values[s - 1][0]);              /* r = letzte Fixkosten-Zeile */
+    await gx("POST", blatt(jahr) + `/range(address='${r}:${r}')/insert`, { shift: "Down" });
+    const src = await gx("GET", blatt(jahr) + `/range(address='A${r + 1}:Z${r + 1}')?$select=formulasR1C1`);
+    const neu = src.formulasR1C1[0].map((f, c) => c === 0 ? kat : (typeof f === "string" ? f.split('"' + alt + '"').join('"' + kat + '"') : f));
+    await gx("PATCH", blatt(jahr) + `/range(address='A${r}:Z${r}')`, { formulasR1C1: [neu] });
+  });
+  await ohneSchutz("Start", async () => {
+    const p = await gx("GET", blatt("Start") + "/range(address='P1:P300')?$select=values");
+    const s = p.values.findIndex(r => r[0] === "SUMME GEBUCHT");
+    if (s < 1) throw new Error("„SUMME GEBUCHT“ auf Start nicht gefunden");
+    const r = s;
+    await gx("POST", blatt("Start") + `/range(address='P${r}:S${r}')/insert`, { shift: "Down" });
+    const src = await gx("GET", blatt("Start") + `/range(address='P${r + 1}:S${r + 1}')?$select=formulasR1C1`);
+    const neu = src.formulasR1C1[0].slice(); neu[0] = kat;
+    await gx("PATCH", blatt("Start") + `/range(address='P${r}:S${r}')`, { formulasR1C1: [neu] });
+  });
+}
+
+/* ---------- Monat abschließen ---------- */
+let maBereit = false;
+function renderMonat() {
+  const m = D.abgNr + 1;
+  $("ma-info").textContent = "Abgeschlossen bis: " + (D.abgeschlossen || "–");
+  $("ma-warn").hidden = true; maBereit = false;
+  if (m > 12) { $("ma-btn").textContent = "Alle Monate abgeschlossen"; $("ma-btn").disabled = true; return; }
+  $("ma-btn").disabled = !!D.offlineSeit;
+  $("ma-btn").textContent = MONATE[m - 1] + " abschließen";
+}
+$("ma-btn").onclick = async () => {
+  const m = D.abgNr + 1;
+  if (!maBereit) {
+    const w = [];
+    if (new Date(J, m, 1) > new Date()) w.push(`${MONATE[m - 1]} ist noch nicht vorbei.`);
+    const unv = D.Bv.filter(b => !b._offline && b.Monat === m && b.Check !== "✓");
+    if (unv.length) w.push(`${unv.length} Buchung(en) im ${MONATE[m - 1]} sind unvollständig:\n` + unv.slice(0, 10).map(b => `– ${String(b.Text).trim()} (${b.Check})`).join("\n"));
+    $("ma-warn").textContent = (w.length ? w.join("\n\n") + "\n\n" : "") + `Sortiert die Buchungen nach Datum und markiert ${MONATE[m - 1]} als abgeschlossen.`;
+    $("ma-warn").hidden = false; maBereit = true;
+    $("ma-btn").textContent = w.length ? "Trotzdem abschließen" : "Ja, abschließen";
+    return;
+  }
+  maBereit = false;
+  const di = D.bHdr.indexOf("Datum");
+  const ok = await aktion(MONATE[m - 1] + " wird abgeschlossen…", async () => {
+    await ohneSchutz("Buchungen", () => gx("POST", WB() + "/tables/tblBuchungen/sort/apply", { fields: [{ key: di, ascending: true }] }));
+    await ohneSchutz("Kategorien", () => gx("PATCH", blatt("Kategorien") + "/range(address='K4')", { values: [[MONATE[m - 1]]] }));
+  });
+  if (!ok) return;
+  await laden("Aktualisiert…");
+  if (m < 12) { vNeu = {}; vMonat = m + 1; renderVerteilen(); zeige("verteilen"); toast(`${MONATE[m - 1]} abgeschlossen. Jetzt das Geld für ${MONATE[m]} verteilen.`); }
+  else toast(`${MONATE[m - 1]} abgeschlossen.`);
+};
+
+/* ---------- Jahr übernehmen (wie das Makro JahrUebernehmenAus) ---------- */
+let JU = null;
+const encPfad = p => p.split("/").map(encodeURIComponent).join("/");
+const datumLang = s => vonSerial(s).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+function juStandard() { return /Prueba App\.xlsm$/i.test(pfad) ? "Escritorio/Finanzen/App-Prueba/Prueba App 2026.xlsm" : "Escritorio/Finanzen/Automatizacion/Finanzen 2026 neu.xlsm"; }
+async function vorjahrLesen(p) {
+  const f = await gx("GET", "/me/drive/root:/" + encPfad(p) + "?$select=id,name");
+  if (f.id === ITEM) throw new Error("Das ist dieselbe Datei wie die geöffnete.");
+  const base = "/me/drive/items/" + f.id + "/workbook";
+  const ws = await gx("GET", base + "/worksheets?$select=name");
+  const jahr = ws.value.map(x => x.name).find(n => /^\d{4}$/.test(n));
+  if (!jahr) throw new Error("Die Vorjahres-Datei hat kein Jahresblatt.");
+  const g = q => gx("GET", base + q), bl = n => "/worksheets('" + encodeURIComponent(n) + "')";
+  const [bh, bb, kh, kb, sh, sb, kat, st, rl, ja] = await Promise.all([
+    g("/tables/tblBuchungen/headerRowRange?$select=values"), g("/tables/tblBuchungen/dataBodyRange?$select=values"),
+    g("/tables/tblKasse/headerRowRange?$select=values"), g("/tables/tblKasse/dataBodyRange?$select=values"),
+    g("/tables/tblSchulden/headerRowRange?$select=values"), g("/tables/tblSchulden/dataBodyRange?$select=values"),
+    g("/tables/tblKategorien/dataBodyRange?$select=values"), g("/tables/tblStichworte/dataBodyRange?$select=values"),
+    g(bl("Rücklagen") + "/range(address='A1:O200')?$select=values"), g(bl(jahr) + "/range(address='A1:N300')?$select=values")]);
+  return { name: f.name, jahr: +jahr, B: zeilen(bh.values[0], bb.values), KA: zeilen(kh.values[0], kb.values), S: zeilen(sh.values[0], sb.values),
+    K: kat.values, ST: st.values, RL: rl.values, JA: ja.values };
+}
+function vorjahrAuswerten(V) {
+  const istZahl = x => typeof x === "number";
+  let letzte = -1; V.KA.forEach((r, i) => { if (istZahl(r.Datum)) letzte = i; });
+  if (letzte < 0) return { fehler: "Im Vorjahr gibt es keinen Kontocheck." };
+  const kc = V.KA[letzte], check = kc.Datum, tag = Math.floor(check);
+  if (Math.abs(num(kc.Rest)) >= 0.005) return { fehler: `Letzter Kontocheck (${datumLang(check)}) hat Rest ${eur(num(kc.Rest))} statt 0.` };
+  const nach = V.B.filter(b => istZahl(b.Datum) && Math.floor(b.Datum) > tag).length;
+  if (nach) return { fehler: `${nach} Buchung(en) liegen nach dem letzten Kontocheck (${datumLang(check)}). Erst einen Kontocheck mit Rest 0 machen.` };
+  const zeile = n => V.JA.find(r => r[0] === n);
+  const noch = zeile("Noch offen");
+  if (noch && istZahl(noch[13]) && Math.abs(noch[13]) >= 0.005) return { fehler: `Dezember hat noch ${eur(noch[13])} nicht verteilt (Rücklagen).` };
+  const offen = { ING: 0, TR: 0, Bargeld: 0 }, liste = [];
+  V.B.forEach(b => {
+    if (b.Typ !== "Fix" || !istZahl(b.Datum)) return;
+    const ab = b.Abgebucht;
+    if (b.Datum <= check && (ab === "" || ab === null || (istZahl(ab) && ab > check)) && b.Geldfluss in offen) {
+      offen[b.Geldfluss] += num(b.Betrag); liste.push(`${String(b.Text).trim()} ${eur(b.Betrag)} (${b.Geldfluss})`);
+    }
+  });
+  const summe = k => V.B.filter(b => b.Zuordnung === k && b.Monat === 12).reduce((s, b) => s + num(b.Betrag), 0);
+  const br = zeile("Budget-Rest");
+  return { check, tag, ist: { ING: num(kc.ING), TR: num(kc.TR), Bargeld: num(kc.Bargeld) }, offen, liste,
+    gehalt: summe("Gehalt"), extra: summe("Extra"), rest: br ? num(br[13]) : 0 };
+}
+function juKopf(V, E) {
+  const k = x => r2(E.ist[x] - E.offen[x]);
+  return `Startdatum: ${datumLang(E.tag)}\n` +
+    `ING: ${eur(k("ING"))}${E.offen.ING > 0 ? `   (Bank ${eur(E.ist.ING)} − noch nicht abgebucht ${eur(E.offen.ING)})` : ""}\n` +
+    `TR: ${eur(k("TR"))}${E.offen.TR > 0 ? `   (Bank ${eur(E.ist.TR)} − noch nicht abgebucht ${eur(E.offen.TR)})` : ""}\n` +
+    `Bargeld: ${eur(k("Bargeld"))}\n` +
+    `Gehalt Dez.: ${eur(E.gehalt)} · Extra Dez.: ${eur(E.extra)} · Budget-Rest Dez.: ${eur(E.rest)}\n`;
+}
+async function jahrUebernehmen(V, E) {
+  let info = juKopf(V, E);
+  await ohneSchutz("Kategorien", async () => {
+    await gx("PATCH", blatt("Kategorien") + "/range(address='K4')", { values: [[""]] });
+    await gx("PATCH", blatt("Kategorien") + "/range(address='K9:K15')", { values: [[E.gehalt], [E.extra], [E.rest],
+      [r2(E.ist.ING - E.offen.ING)], [r2(E.ist.TR - E.offen.TR)], [r2(E.ist.Bargeld - E.offen.Bargeld)], [E.tag]] });
+  });
+  /* Rücklagen: Start = Saldo des Vorjahres (nach Fondsname) */
+  let summe = 0, anz = 0; const fehlt = [];
+  await ohneSchutz("Rücklagen", async () => {
+    const a = (await gx("GET", blatt("Rücklagen") + "/range(address='A1:A201')?$select=values")).values.map(r => String(r[0]));
+    for (let r = 9; r <= 200; r++) {
+      const f = a[r - 1].trim(); if (!f) break;
+      if (!f.startsWith("−") && /Ausgaben/.test(a[r] || "")) {
+        const alt = V.RL.find(x => String(x[0]) === f);
+        if (!alt) { fehlt.push(f); continue; }
+        const v = r2(num(alt[14])); summe += v; anz++;
+        await gx("PATCH", blatt("Rücklagen") + `/range(address='B${r}')`, { values: [[v]] });
+      }
+    }
+  });
+  info += `Rücklagen: ${anz} Fonds, zusammen ${eur(summe)}${fehlt.length ? "   (nicht im Vorjahr: " + fehlt.join(" ") + ")" : ""}\n`;
+  /* Schulden: offene, bisher Bezahltes als "Vorher bezahlt" */
+  await ohneSchutz("Schulden", async () => {
+    const h = await gx("GET", WB() + "/tables/tblSchulden/headerRowRange?$select=values,address");
+    const hdr = h.values[0], adr = adresse(h.address);
+    const sp = ["Schuld", "Tag", "Kategorie", "Erste Rate", "Gesamt", "Vorher bezahlt"], c0 = hdr.indexOf("Schuld");
+    sp.forEach((x, k) => { if (hdr.indexOf(x) !== c0 + k) throw new Error("Spalten der Schulden-Tabelle sind anders als erwartet."); });
+    const offene = V.S.filter(s => String(s.Schuld) !== "" && num(s.Offen) >= 0.005);
+    let n = (await gx("GET", WB() + "/tables/tblSchulden/dataBodyRange?$select=values")).values.length;
+    if (offene.length > n) { await gx("POST", WB() + "/tables/tblSchulden/rows/add", { values: Array.from({ length: offene.length - n }, () => hdr.map(() => null)) }); n = offene.length; }
+    const werte = Array.from({ length: n }, (_, i) => { const s = offene[i]; return s ? [s.Schuld, s.Tag, s.Kategorie, s["Erste Rate"], s.Gesamt, r2(num(s.Bezahlt))] : ["", "", "", "", "", ""]; });
+    const r0 = adr.row + 1;
+    await gx("PATCH", blatt("Schulden") + `/range(address='${spalte(adr.col + c0)}${r0}:${spalte(adr.col + c0 + 5)}${r0 + n - 1}')`, { values: werte });
+    offene.forEach(s => { info += `Schuld ${s.Schuld}: bezahlt ${eur(s.Bezahlt)}, offen ${eur(s.Offen)}\n`; });
+  });
+  /* Kategorien: Betrag/Monat + Auto; neue Fix anlegen, andere melden */
+  let nAkt = 0; const neuFix = [], neuAndere = [];
+  await ohneSchutz("Kategorien", async () => {
+    const kb = await gx("GET", WB() + "/tables/tblKategorien/dataBodyRange?$select=values,address");
+    const ka = adresse(kb.address);
+    for (const r of V.K) {
+      const name = String(r[0]); if (!name) continue;
+      const i = kb.values.findIndex(x => String(x[0]) === name);
+      if (i < 0) { if (r[1] === "Fix") neuFix.push([name, num(r[2])]); else neuAndere.push(`${name} (${r[1]}, bitte anlegen)`); continue; }
+      if (String(kb.values[i][2]) !== String(r[2]) || String(kb.values[i][3]) !== String(r[3])) {
+        nAkt++;
+        await gx("PATCH", blatt("Kategorien") + `/range(address='${spalte(ka.col + 2)}${ka.row + i}:${spalte(ka.col + 3)}${ka.row + i}')`, { values: [[r[2], r[3]]] });
+      }
+    }
+  });
+  for (const [name, b] of neuFix) await fixAnlegen(name, b);
+  /* Stichworte, die fehlen */
+  let nWort = 0;
+  await ohneSchutz("Kategorien", async () => {
+    const st = await gx("GET", WB() + "/tables/tblStichworte/dataBodyRange?$select=values,address");
+    const sa = adresse(st.address);
+    const da = new Set(st.values.map(x => String(x[0])).filter(Boolean));
+    const frei = st.values.map((x, i) => String(x[0]) === "" ? i : -1).filter(i => i >= 0);
+    const add = [];
+    for (const w of V.ST) {
+      const wort = String(w[0]); if (!wort || da.has(wort)) continue;
+      da.add(wort); nWort++;
+      if (frei.length) { const i = frei.shift(); await gx("PATCH", blatt("Kategorien") + `/range(address='${spalte(sa.col)}${sa.row + i}:${spalte(sa.col + 1)}${sa.row + i}')`, { values: [[wort, w[1]]] }); }
+      else add.push([wort, w[1]]);
+    }
+    if (add.length) await gx("POST", WB() + "/tables/tblStichworte/rows/add", { values: add });
+  });
+  info += `Kategorien: ${nAkt} Beträge/Auto aktualisiert, ${nWort} Stichworte neu`;
+  const neu = neuFix.map(x => x[0] + " (Fix, angelegt)").concat(neuAndere);
+  if (neu.length) info += "\nNeue Kategorien: " + neu.join(" ");
+  if (E.liste.length) info += "\nNoch nicht abgebucht (Bank zeigt bis dahin mehr):\n   " + E.liste.join("\n   ");
+  return info;
+}
+function zeigeJU(text, los, losText) {
+  $("ju-ergebnis").textContent = text; $("ju-ergebnis").hidden = false;
+  $("ju-los").hidden = !los; if (los) $("ju-los").textContent = losText || "Übernehmen";
+}
+$("ju-pruefen").onclick = async () => {
+  const p = $("ju-pfad").value.trim().replace(/^\/+/, ""); if (!p) return;
+  ls.set("ju_pfad", p); JU = null; zeigeJU("", false); $("ju-ergebnis").hidden = true;
+  busy("Liest das Vorjahr…");
+  try {
+    const V = await vorjahrLesen(p);
+    const jNeu = +(await jahresBlatt());
+    if (jNeu !== V.jahr + 1) { zeigeJU(`Nicht möglich: die geöffnete Datei ist ${jNeu}, die gewählte ${V.jahr}. Die Vorjahres-Datei muss ${jNeu - 1} sein.`, false); return; }
+    const E = vorjahrAuswerten(V);
+    if (E.fehler) { zeigeJU("Nicht möglich: " + E.fehler + "\n\nNichts wurde übernommen.", false); return; }
+    JU = { V, E };
+    let t = `Wird übernommen aus ${V.name}:\n\n` + juKopf(V, E) + "Dazu: Rücklagen-Startwerte, offene Schulden, Kategorien und Stichworte.\n";
+    if (E.liste.length) t += "\nNoch nicht abgebucht:\n   " + E.liste.join("\n   ") + "\nBis zur Abbuchung zeigt die Bank-App diesen Betrag mehr. Am besten erst übernehmen, wenn sie abgebucht sind.";
+    zeigeJU(t, true, E.liste.length ? "Trotzdem übernehmen" : "Übernehmen");
+  } catch (e) { fehler(e); }
+  finally { busy(null); }
+};
+$("ju-los").onclick = async () => {
+  if (!JU) return;
+  const { V, E } = JU; let info = "";
+  const ok = await aktion("Übernimmt das Jahr…", async () => { info = await jahrUebernehmen(V, E); });
+  JU = null; $("ju-los").hidden = true;
+  if (ok) { zeigeJU(`Übernommen aus ${V.name}:\n\n` + info, false); await laden("Aktualisiert…"); zeige("set"); toast("Jahr übernommen ✓"); }
+};
+
 /* ---------- Einstellungen ---------- */
-$("btn-set").onclick = () => { $("pfad").value = pfad; zeige("set"); };
+$("btn-set").onclick = () => {
+  $("pfad").value = pfad; renderMonat();
+  $("ju-pfad").value = ls.get("ju_pfad") || juStandard(); $("ju-ergebnis").hidden = true; $("ju-los").hidden = true; JU = null;
+  zeige("set");
+};
 $("btn-zurueck").onclick = () => zeige("buchen");
 $("pfad-ok").onclick = async () => { const p = $("pfad").value.trim().replace(/^\/+/, ""); if (!p) return; pfad = p; ls.set("pfad", p); ITEM = null; aktuell = "buchen"; await laden(); };
 $("btn-logout").onclick = () => { ls.del("tok"); ITEM = null; D = null; zeigeLogin(); };
 $("btn-reload").onclick = () => laden("Aktualisiert…");
 $("btn-login").onclick = login;
 
-function alles() { renderChips(); renderKats(); check(); renderFix(); renderKonten(); renderUebersicht(); renderSchulden(); renderVerteilen(); }
+function alles() { renderChips(); renderKats(); check(); renderFix(); renderKonten(); renderUebersicht(); renderSchulden(); renderVerteilen(); renderMonat(); }
 
 (async () => {
   zeigeWarte();
