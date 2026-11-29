@@ -118,6 +118,9 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
 .voll { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 16px; padding: 24px; text-align: center; }
 .voll h1 { font-family: var(--f-title); color: var(--gold); letter-spacing: .2em; font-weight: 400; text-transform: uppercase; margin: 0; }
 .voll p { color: var(--muted); max-width: 320px; margin: 0; line-height: 1.5; }
+.badge { background: var(--budget); color: var(--acc-ink); border-radius: 999px; font-size: 10px; font-weight: 700; padding: 0 5px; margin-left: 2px; }
+.tag { font-size: 11px; font-weight: 600; border-radius: 6px; padding: 1px 6px; background: color-mix(in srgb, var(--budget) 20%, transparent); color: var(--budget); }
+.tag.warn { background: color-mix(in srgb, var(--schuld) 22%, transparent); color: var(--schuld); }
 .busy { position: fixed; inset: 0; background: rgba(10,12,18,.55); display: grid; place-items: center; z-index: 30; font-weight: 600; }
 .busy[hidden] { display: none; }
 .spin { width: 34px; height: 34px; border: 3px solid var(--line); border-top-color: var(--acc); border-radius: 50%; margin: 0 auto 10px; }
@@ -178,6 +181,15 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
         </div>
       </details>
     </div>
+    <div class="card" id="spaeter-card" style="--c:var(--budget)">
+      <div class="seg" id="spaeter" role="group" aria-label="Später abgebucht"><button type="button" aria-pressed="false">Später abgebucht (Visa / PayPal 30 Tage)</button></div>
+      <div id="spaeter-opt" style="display:flex;flex-direction:column;gap:8px" hidden>
+        <div class="seg" id="spaeter-art" role="group" aria-label="Zahlungsart">
+          <button type="button" aria-pressed="true">Amazon Visa</button><button type="button" aria-pressed="false">PayPal 30 Tage</button>
+        </div>
+        <span class="hint" id="spaeter-hint"></span>
+      </div>
+    </div>
     <button class="cta" id="buchen" disabled>Buchen</button>
     <button class="cta warn" id="loeschen" hidden>Buchung löschen</button>
     <button class="cta sec" id="abbrechen" hidden>Abbrechen</button>
@@ -185,6 +197,12 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
 
   <!-- FIX -->
   <section class="screen" id="s-fix" hidden>
+    <div class="card" id="sp-card" style="--c:var(--budget)" hidden>
+      <h3 id="sp-titel">Später abgebucht</h3>
+      <span class="hint">Gebucht im Monat des Kaufs. Die Bank zieht es später ab: dann „abbuchen“ tippen.</span>
+      <div class="lst" id="sp-liste"></div>
+      <button class="cta sec" id="sp-visa" hidden></button>
+    </div>
     <div class="card" style="--c:var(--fix)">
       <h3 id="fix-titel">Fixkosten</h3>
       <span class="hint">Kästchen links = buchen. Gelb „abbuchen" = von der Bank abgebucht (Datum + Uhrzeit).</span>
@@ -285,7 +303,7 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
 
   <nav class="tabs" id="tabs" aria-label="Bereiche" hidden>
     <button type="button" data-s="buchen" aria-selected="true"><span class="ic">＋</span>Buchen</button>
-    <button type="button" data-s="fix" aria-selected="false"><span class="ic">▤</span>Fix</button>
+    <button type="button" data-s="fix" aria-selected="false"><span class="ic">▤</span><span>Fix<span class="badge" id="sp-badge" hidden></span></span></button>
     <button type="button" data-s="check" aria-selected="false"><span class="ic">✓</span>Check</button>
     <button type="button" data-s="uebersicht" aria-selected="false"><span class="ic">◔</span>Übersicht</button>
     <button type="button" data-s="schulden" aria-selected="false"><span class="ic">⇄</span>Schulden</button>
@@ -440,7 +458,7 @@ async function laden(msg) {
         gx("GET", blatt("Rücklagen") + "/range(address='A3:O40')?$select=values,formulas"),
         g("/tables/tblStdKonto/dataBodyRange?$select=values")
       ]);
-      const kk = await gx("GET", blatt("Kategorien") + "/range(address='K4:K5')?$select=values");
+      const kk = await gx("GET", blatt("Kategorien") + "/range(address='K4:K15')?$select=values");
       const blaetter = await gx("GET", WB() + "/worksheets?$select=name");
       return {
         bHdr: bh.values[0], bAdr: adresse(bh.address), B: zeilen(bh.values[0], bb.values),
@@ -451,6 +469,7 @@ async function laden(msg) {
         zv: num(zv.values[0][0]),
         RL: { v: rl.values, f: rl.formulas },
         abgeschlossen: kk.values[0][0], abgNr: num(kk.values[1][0]),
+        start: { ING: num(kk.values[8][0]), TR: num(kk.values[9][0]), Bargeld: num(kk.values[10][0]) }, kasseDatum: num(kk.values[11][0]),
         jahr: +(blaetter.value.map(x => x.name).find(n => /^\d{4}$/.test(n)) || 0),
         std: Object.fromEntries(std.values.filter(r => r[0] !== "").map(r => [r[0], r[1]]))
       };
@@ -481,6 +500,28 @@ function ableiten() {
   D.F = [];
   for (let i = 6; i < v.length; i += 2) { if (v[i][0] === "" || v[i][0] === "Summe") break; D.F.push({ k: v[i][0], i, row: 3 + i }); }
   D.R = D.F.map(f => ({ k: f.k, saldo: num(v[f.i][14]) }));
+  if (D.start) D.app = appSoll();
+}
+/* "App sollte zeigen" wie Kontocheck!O6:O8, aber mit der Uhrzeit des Handys: Excel im Web rechnet
+   HEUTE()/JETZT() in US-Zeit (bis 9 h zurück) -> heute Abgebuchtes galt dort noch als offen. */
+function appSoll() {
+  const jetzt = serial(new Date()), heute = Math.floor(jetzt), kd = D.kasseDatum, res = {};
+  for (const k of ["ING", "TR", "Bargeld"]) {
+    let s = D.start[k];
+    D.B.forEach(b => {
+      if (typeof b.Datum !== "number" || b.Datum <= kd) return;
+      const gf = String(b.Geldfluss || ""), betrag = typeof b.Betrag === "number" ? b.Betrag : 0, ab = b.Abgebucht;
+      if (b.Datum <= heute) {
+        if (gf === k && b.Typ === "Einnahme") s += betrag;
+        if (gf.startsWith(k) && b.Typ !== "Einnahme") s -= betrag;
+        if (gf.endsWith(" → " + k)) s += betrag;
+      }
+      const offen = ab === "" || ab === null || ab === undefined || (typeof ab === "number" && ab > jetzt);
+      if (b.Datum <= jetzt && gf === k && (b.Typ === "Fix" || b["Später"]) && offen) s += betrag;
+    });
+    res[k] = r2(s);
+  }
+  return res;
 }
 
 /* ---------- Schreiben ---------- */
@@ -515,7 +556,7 @@ async function zeilenSchreiben(tabelle, sheet, hdr, adr, _alt, objs, eingabeFeld
   }
   return out;
 }
-const B_EINGABE = ["Text", "Betrag", "Datum", "Kategorie", "Konto", "Zu zweit", "Tag", "Abgebucht"];
+const B_EINGABE = ["Text", "Betrag", "Datum", "Kategorie", "Konto", "Zu zweit", "Tag", "Später", "Abgebucht"];
 async function zeileLesen(tabelle, idx) { const r = await gx("GET", WB() + "/tables/" + tabelle + "/rows/itemAt(index=" + idx + ")?$select=values"); return r.values[0]; }
 async function pruefen(idx, text, betrag) {
   const v = await zeileLesen("tblBuchungen", idx);
@@ -602,6 +643,7 @@ function renderKats() {
     const r = D.R.find(x => x.k === kat);
     $("restinfo").innerHTML = `<span>Rücklage ${kat}</span><span>Stand <b class="num ${r && r.saldo < 0 ? "neg" : ""}">${eur(r ? r.saldo : 0)}</b></span>`; $("restinfo").hidden = !r;
   } else $("restinfo").hidden = true;
+  spaeterUI();
   const sw = t === "Schulden";
   $("schuldwahl").hidden = !sw;
   if (sw) {
@@ -636,7 +678,21 @@ seg("konto"); seg("zuzweit");
 let negativ = false;
 function setNeg(v) { negativ = v; $("vz").setAttribute("aria-pressed", v); $("betrag-box").classList.toggle("neg", v); $("vz-hint").hidden = !v; }
 $("vz").onclick = () => setNeg(!negativ);
-seg("datum", b => { $("datum-x").hidden = b.dataset.d !== "x"; if (b.dataset.d === "x" && !$("datum-x").value) $("datum-x").valueAsDate = new Date(); });
+seg("datum", b => { $("datum-x").hidden = b.dataset.d !== "x"; if (b.dataset.d === "x" && !$("datum-x").value) $("datum-x").valueAsDate = new Date(); if (D) spaeterUI(); });
+$("datum-x").addEventListener("change", () => { if (D) spaeterUI(); });
+/* Später abgebucht: nur Ausgaben (nicht Fix); Spalte Später im Excel. Ohne Spalte (alte Datei) ausgeblendet. */
+const hatSpaeter = () => !!D && D.bHdr.includes("Später");
+const spaeterAn = () => pressed("spaeter") !== undefined;
+function spaeterUI() {
+  const moeglich = hatSpaeter() && art === "aus" && D.typ[kat] !== "Fix";
+  $("spaeter-card").hidden = !moeglich;
+  if (!moeglich && spaeterAn()) $("spaeter").firstElementChild.setAttribute("aria-pressed", "false");
+  $("spaeter-opt").hidden = !spaeterAn();
+  const visa = pressed("spaeter-art").textContent === "Amazon Visa";
+  $("spaeter-hint").textContent = visa ? "Abbuchung mit der nächsten Visa-Abrechnung. Zählt jetzt im Budget, das Konto erst beim Abbuchen."
+    : `Abbuchung fällig: ${kurz(gewaehltesDatum() + 30)} Zählt jetzt im Budget, das Konto erst beim Abbuchen.`;
+}
+seg("spaeter", spaeterUI); seg("spaeter-art", spaeterUI);
 function check() { $("buchen").disabled = !(num($("betrag").value) > 0 && $("text").value.trim() && kat && (D.typ[kat] !== "Schulden" || tagWahl)); }
 ["betrag", "text"].forEach(id => $(id).addEventListener("input", check));
 function gewaehltesDatum() {
@@ -648,13 +704,15 @@ function formReset() {
   $("betrag").value = ""; $("text").value = ""; $("tag").value = ""; kat = null; tagWahl = null; edit = null;
   setSeg("datum", "Heute"); $("datum-x").hidden = true; setSeg("konto", "ING");
   $("zuzweit").firstElementChild.setAttribute("aria-pressed", "false"); setNeg(false);
+  $("spaeter").firstElementChild.setAttribute("aria-pressed", "false"); setSeg("spaeter-art", "Amazon Visa");
   $("buchen").textContent = "Buchen"; $("loeschen").hidden = true; $("abbrechen").hidden = true; $("mehr").open = false;
   renderKats(); check();
 }
 function formDaten() {
   let b = r2(Math.abs(num($("betrag").value))); if (negativ) b = -b;
   return { Text: $("text").value.trim(), Betrag: b, Datum: gewaehltesDatum(), Kategorie: kat, Konto: pressed("konto").textContent,
-    "Zu zweit": pressed("zuzweit") ? "Ja" : "", Tag: tagWahl || $("tag").value.trim() };
+    "Zu zweit": pressed("zuzweit") ? "Ja" : "", Tag: tagWahl || $("tag").value.trim(),
+    ...(hatSpaeter() ? { "Später": spaeterAn() && !$("spaeter-card").hidden ? pressed("spaeter-art").textContent : "" } : {}) };
 }
 $("buchen").onclick = async () => {
   const o = formDaten();
@@ -696,6 +754,7 @@ function editiere(b) {
   setNeg(num(b.Betrag) < 0);
   $("zuzweit").firstElementChild.setAttribute("aria-pressed", b["Zu zweit"] === "Ja");
   $("tag").value = t === "Schulden" ? "" : (b.Tag || "");
+  $("spaeter").firstElementChild.setAttribute("aria-pressed", !!b["Später"]); if (b["Später"]) setSeg("spaeter-art", b["Später"]);
   setSeg("konto", b.Konto || String(b.Geldfluss).split(" ")[0] || "ING");
   setSeg("datum", "Anderes…"); $("datum-x").hidden = false; const d = vonSerial(b.Datum); $("datum-x").value = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   $("buchen").textContent = "Änderung speichern"; $("loeschen").hidden = false; $("abbrechen").hidden = false;
@@ -782,6 +841,49 @@ async function abbuchen(r, an) {
   if (ok) { toast(an ? `${String(r.Text).trim()}: abgebucht ${mitZeit(wert)}` : `${String(r.Text).trim()}: nicht mehr abgebucht`); await laden("Aktualisiert…"); }
 }
 
+/* ---------- Später abgebucht ---------- */
+const istAbgebucht = r => r.Abgebucht !== "" && r.Abgebucht !== null && r.Abgebucht !== undefined;
+const faellig = r => r["Später"] === "PayPal 30 Tage" && typeof r.Datum === "number" ? Math.floor(r.Datum) + 30 : null;
+function spaeterOffen() { return hatSpaeter() ? D.Bv.filter(r => r["Später"] && !istAbgebucht(r) && !r._offline) : []; }
+function renderSpaeter() {
+  const jetzt = serial(new Date());
+  /* offen + in den letzten 3 Tagen abgebucht (zum Zurücknehmen) */
+  const L = hatSpaeter() ? D.Bv.filter(r => r["Später"] && !r._offline && (!istAbgebucht(r) || (typeof r.Abgebucht === "number" && r.Abgebucht > jetzt - 3)))
+    .sort((a, b) => a.Datum - b.Datum) : [];
+  const offen = spaeterOffen();
+  $("sp-card").hidden = !L.length;
+  $("sp-badge").hidden = !offen.length; $("sp-badge").textContent = offen.length;
+  $("sp-titel").textContent = "Später abgebucht · offen " + eur(offen.reduce((s, r) => s + num(r.Betrag), 0));
+  $("sp-liste").innerHTML = "";
+  L.forEach(r => {
+    const f = faellig(r), ab = istAbgebucht(r), ueber = !ab && f !== null && f < Math.floor(jetzt);
+    const li = document.createElement("div"); li.className = "li"; li.style.gridTemplateColumns = "1fr auto";
+    const t = document.createElement("div"); t.className = "t";
+    t.innerHTML = `<b></b><small></small>`;
+    t.querySelector("b").textContent = String(r.Text).trim();
+    t.querySelector("small").innerHTML = `${r["Später"]} · Kauf ${kurz(r.Datum)}${f !== null ? " · fällig " + kurz(f) : ""} ${ueber ? '<span class="tag warn">überfällig</span>' : ""}`;
+    const right = document.createElement("div"); right.style.cssText = "display:flex;flex-direction:column;gap:4px;align-items:flex-end";
+    const s = document.createElement("span"); s.className = "num"; s.style.fontSize = "13px"; s.textContent = eur(r.Betrag);
+    const p = document.createElement("button"); p.type = "button";
+    p.className = "pill " + (ab ? "ok" : "wait"); p.textContent = ab ? "✓ " + (typeof r.Abgebucht === "number" ? mitZeit(r.Abgebucht) : "abgebucht") : "abbuchen";
+    p.onclick = () => abbuchen(r, !ab);
+    right.append(s, p); li.append(t, right); $("sp-liste").appendChild(li);
+  });
+  const visa = offen.filter(r => r["Später"] === "Amazon Visa");
+  $("sp-visa").hidden = visa.length < 2;
+  $("sp-visa").textContent = `Visa-Abrechnung abbuchen · ${visa.length} Käufe · ${eur(visa.reduce((s, r) => s + num(r.Betrag), 0))}`;
+}
+$("sp-visa").onclick = async () => {
+  if (D.offlineSeit) { toast("Offline: Abbuchen geht nur mit Netz.", true); return; }
+  const visa = spaeterOffen().filter(r => r["Später"] === "Amazon Visa"); if (!visa.length) return;
+  const wert = serial(new Date()), summe = visa.reduce((s, r) => s + num(r.Betrag), 0);
+  const ok = await aktion("Bucht Visa-Abrechnung ab…", async () => {
+    for (const r of visa) await pruefen(r._i, r.Text, r.Betrag);
+    for (const r of visa) await patchZeile("Buchungen", D.bAdr, D.bHdr, r._i, { Abgebucht: wert });
+  });
+  if (ok) { toast(`Visa-Abrechnung abgebucht: ${visa.length} Käufe · ${eur(summe)}`); await laden("Aktualisiert…"); }
+};
+
 /* ---------- Kontocheck ---------- */
 const ist = { ING: "", TR: "", Bargeld: "" };
 function renderKonten() {
@@ -828,7 +930,7 @@ function renderUebersicht() {
     const li = document.createElement("div"); li.className = "li tap"; li.tabIndex = 0; li.setAttribute("role", "button");
     li.innerHTML = `<span class="pill" style="background:color-mix(in srgb, var(${v}) 22%, transparent);color:var(${v})"></span><div class="t"><b></b><small></small></div><span class="num"></span>`;
     li.children[0].textContent = b.Zuordnung || "?"; li.querySelector("b").textContent = String(b.Text).trim();
-    li.querySelector("small").textContent = `${typeof b.Datum === "number" ? kurz(b.Datum) : "ohne Datum"} · ${b.Geldfluss || b.Konto || ""}${b.Tag ? " · " + b.Tag : ""}`;
+    li.querySelector("small").textContent = `${typeof b.Datum === "number" ? kurz(b.Datum) : "ohne Datum"} · ${b.Geldfluss || b.Konto || ""}${b.Tag ? " · " + b.Tag : ""}${b["Später"] && !istAbgebucht(b) ? " · " + b["Später"] + " offen" : ""}`;
     li.lastElementChild.textContent = eur(b.Betrag);
     li.onclick = () => editiere(b); li.onkeydown = e => { if (e.key === "Enter") editiere(b); };
     $("letzte").appendChild(li);
@@ -1087,7 +1189,7 @@ function vorjahrAuswerten(V) {
   if (noch && istZahl(noch[13]) && Math.abs(noch[13]) >= 0.005) return { fehler: `Dezember hat noch ${eur(noch[13])} nicht verteilt (Rücklagen).` };
   const offen = { ING: 0, TR: 0, Bargeld: 0 }, liste = [];
   V.B.forEach(b => {
-    if (b.Typ !== "Fix" || !istZahl(b.Datum)) return;
+    if ((b.Typ !== "Fix" && !b["Später"]) || !istZahl(b.Datum)) return;
     const ab = b.Abgebucht;
     if (b.Datum <= check && (ab === "" || ab === null || (istZahl(ab) && ab > check)) && b.Geldfluss in offen) {
       offen[b.Geldfluss] += num(b.Betrag); liste.push(`${String(b.Text).trim()} ${eur(b.Betrag)} (${b.Geldfluss})`);
@@ -1221,7 +1323,7 @@ $("btn-logout").onclick = () => { ls.del("tok"); ITEM = null; D = null; zeigeLog
 $("btn-reload").onclick = () => laden("Aktualisiert…");
 $("btn-login").onclick = login;
 
-function alles() { renderChips(); renderKats(); check(); renderFix(); renderKonten(); renderUebersicht(); renderSchulden(); renderVerteilen(); renderMonat(); }
+function alles() { renderChips(); renderKats(); check(); renderFix(); renderSpaeter(); renderKonten(); renderUebersicht(); renderSchulden(); renderVerteilen(); renderMonat(); }
 
 (async () => {
   zeigeWarte();
