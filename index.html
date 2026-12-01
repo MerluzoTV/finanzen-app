@@ -83,6 +83,7 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible { outli
 .li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
 .li:last-child { border-bottom: 0; }
 .li.tap { cursor: pointer; }
+.tagkopf { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--muted); padding: 14px 2px 4px; border-bottom: 1px solid var(--line); }
 .li .t { min-width: 0; }
 .li .t b { font-weight: 500; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .li .t small { color: var(--muted); font-size: 12px; }
@@ -168,6 +169,10 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
       <div class="seg" id="konto" role="group" aria-label="Konto">
         <button type="button" aria-pressed="true">ING</button><button type="button" aria-pressed="false">TR</button><button type="button" aria-pressed="false">Bargeld</button>
       </div>
+      <div id="ru-box" style="display:flex;flex-direction:column;gap:6px" hidden>
+        <div class="seg" id="ru" role="group" aria-label="Round-up"><button type="button" aria-pressed="true" id="ru-btn">Round-up</button></div>
+        <span class="hint" id="ru-hint"></span>
+      </div>
       <h3>Datum</h3>
       <div class="seg" id="datum" role="group" aria-label="Datum">
         <button type="button" aria-pressed="true" data-d="0">Heute</button><button type="button" aria-pressed="false" data-d="1">Gestern</button><button type="button" aria-pressed="false" data-d="x">Anderes…</button>
@@ -230,8 +235,24 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; colo
     </div>
     <button class="cta sec" id="btn-verteilen">Ahorro verteilen (Rücklagen)</button>
     <div class="card" style="--c:var(--budget)"><h3 id="budget-titel">Budget</h3><div id="budgets" style="display:flex;flex-direction:column;gap:10px"></div></div>
-    <div class="card"><h3>Letzte Buchungen</h3><span class="hint">Tippen zum Ändern oder Löschen</span><div class="lst" id="letzte"></div></div>
+    <div class="card"><h3>Letzte Buchungen</h3><span class="hint">Tippen zum Ändern oder Löschen</span><div class="lst" id="letzte"></div><button class="cta sec" id="btn-verlauf" type="button">Alle Buchungen ›</button></div>
     <div class="card" style="--c:var(--ruecklage)"><h3>Rücklagen</h3><span class="hint">Tippen = darauf buchen</span><div class="lst" id="ruecklagen"></div></div>
+  </section>
+
+  <!-- VERLAUF -->
+  <section class="screen" id="s-verlauf" hidden>
+    <div class="card">
+      <h3>Alle Buchungen</h3>
+      <div class="chips" id="vl-monate" aria-label="Monat"></div>
+      <input class="txt" id="vl-suche" type="search" placeholder="Suchen: Text, Kategorie, Tag, Betrag" autocomplete="off" aria-label="Suchen">
+      <div class="seg" id="vl-filter" role="group" aria-label="Filter">
+        <button type="button" aria-pressed="true" data-f="alle">Alle</button><button type="button" aria-pressed="false" data-f="ohnefix">Ohne Fix</button><button type="button" aria-pressed="false" data-f="aus">Ausgaben</button><button type="button" aria-pressed="false" data-f="ein">Einnahmen</button>
+      </div>
+      <span class="hint" id="vl-info"></span>
+      <div class="lst" id="vl-liste"></div>
+      <button class="cta sec" id="vl-mehr" type="button" hidden>Mehr zeigen</button>
+    </div>
+    <button class="cta sec" id="vl-zurueck" type="button">Zurück</button>
   </section>
 
   <!-- SCHULDEN -->
@@ -459,6 +480,7 @@ async function laden(msg) {
         g("/tables/tblStdKonto/dataBodyRange?$select=values")
       ]);
       const kk = await gx("GET", blatt("Kategorien") + "/range(address='K4:K15')?$select=values");
+      const iv = await g("/tables/tblIntervall/dataBodyRange?$select=values").catch(() => null);   /* fehlt in alten Dateien */
       const blaetter = await gx("GET", WB() + "/worksheets?$select=name");
       return {
         bHdr: bh.values[0], bAdr: adresse(bh.address), B: zeilen(bh.values[0], bb.values),
@@ -471,7 +493,8 @@ async function laden(msg) {
         abgeschlossen: kk.values[0][0], abgNr: num(kk.values[1][0]),
         start: { ING: num(kk.values[8][0]), TR: num(kk.values[9][0]), Bargeld: num(kk.values[10][0]) }, kasseDatum: num(kk.values[11][0]),
         jahr: +(blaetter.value.map(x => x.name).find(n => /^\d{4}$/.test(n)) || 0),
-        std: Object.fromEntries(std.values.filter(r => r[0] !== "").map(r => [r[0], r[1]]))
+        std: Object.fromEntries(std.values.filter(r => r[0] !== "").map(r => [r[0], r[1]])),
+        IV: iv ? Object.fromEntries(iv.values.filter(r => r[0] !== "" && num(r[1]) > 0).map(r => [r[0], { tage: num(r[1]), bz: num(r[2]) }])) : {}
       };
     });
     D.offlineSeit = null;
@@ -614,7 +637,7 @@ function zeigeApp() {
 }
 
 /* ---------- Buchen ---------- */
-let art = "aus", kat = null, tagWahl = null, edit = null, alleKats = false;
+let art = "aus", kat = null, tagWahl = null, edit = null, alleKats = false, editVon = "uebersicht";
 function katsFuer(a) {
   if (a === "ein") return D.K.filter(x => x.typ === "Einnahme");
   if (a === "um") return D.K.filter(x => x.typ === "Umbuchung");
@@ -674,9 +697,24 @@ function renderChips() {
 }
 function pickArt(a) { art = a; kat = null; tagWahl = null; [...$("art").children].forEach(x => x.setAttribute("aria-pressed", x.dataset.art === a)); renderKats(); check(); }
 $("art").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pickArt(b.dataset.art); });
-seg("konto"); seg("zuzweit");
+seg("konto", () => { if (D) check(); }); seg("zuzweit"); seg("ru", () => { if (D) check(); });
 let negativ = false;
-function setNeg(v) { negativ = v; $("vz").setAttribute("aria-pressed", v); $("betrag-box").classList.toggle("neg", v); $("vz-hint").hidden = !v; }
+function setNeg(v) { negativ = v; $("vz").setAttribute("aria-pressed", v); $("betrag-box").classList.toggle("neg", v); $("vz-hint").hidden = !v; if (D) check(); }
+/* Round-up von Trade Republic: jede Kartenzahlung mit TR wird auf den nächsten Euro aufgerundet,
+   die Differenz geht in den ETF -> zweite Buchung "RoundUp TR" (Investment, Konto TR). */
+const RU_KAT = "Investment", RU_TEXT = "RoundUp TR";
+function ruBetrag() { const b = r2(Math.abs(num($("betrag").value))); return r2(Math.ceil(b - 0.0001) - b); }
+function ruMoeglich() {
+  return !!D && !edit && art === "aus" && !negativ && pressed("konto").textContent === "TR" && D.typ[RU_KAT] !== undefined
+    && kat !== RU_KAT && D.typ[kat] !== "Fix" && !(spaeterAn() && !$("spaeter-card").hidden) && ruBetrag() > 0;
+}
+const ruAn = () => ruMoeglich() && pressed("ru") !== undefined;
+function ruUI() {
+  const m = ruMoeglich(); $("ru-box").hidden = !m; if (!m) return;
+  const b = r2(Math.abs(num($("betrag").value))), c = ruBetrag();
+  $("ru-btn").textContent = `Round-up TR  +${eur(c)}`;
+  $("ru-hint").textContent = ruAn() ? `Wird mitgebucht: ${RU_TEXT} ${eur(c)} → ${RU_KAT} (${eur(b)} → ${eur(Math.ceil(b - 0.0001))})` : "Aus: kein Round-up für diese Zahlung";
+}
 $("vz").onclick = () => setNeg(!negativ);
 seg("datum", b => { $("datum-x").hidden = b.dataset.d !== "x"; if (b.dataset.d === "x" && !$("datum-x").value) $("datum-x").valueAsDate = new Date(); if (D) spaeterUI(); });
 $("datum-x").addEventListener("change", () => { if (D) spaeterUI(); });
@@ -693,7 +731,7 @@ function spaeterUI() {
     : `Abbuchung fällig: ${kurz(gewaehltesDatum() + 30)} Zählt jetzt im Budget, das Konto erst beim Abbuchen.`;
 }
 seg("spaeter", spaeterUI); seg("spaeter-art", spaeterUI);
-function check() { $("buchen").disabled = !(num($("betrag").value) > 0 && $("text").value.trim() && kat && (D.typ[kat] !== "Schulden" || tagWahl)); }
+function check() { $("buchen").disabled = !(num($("betrag").value) > 0 && $("text").value.trim() && kat && (D.typ[kat] !== "Schulden" || tagWahl)); ruUI(); }
 ["betrag", "text"].forEach(id => $(id).addEventListener("input", check));
 function gewaehltesDatum() {
   const d = pressed("datum").dataset.d;
@@ -705,6 +743,7 @@ function formReset() {
   setSeg("datum", "Heute"); $("datum-x").hidden = true; setSeg("konto", "ING");
   $("zuzweit").firstElementChild.setAttribute("aria-pressed", "false"); setNeg(false);
   $("spaeter").firstElementChild.setAttribute("aria-pressed", "false"); setSeg("spaeter-art", "Amazon Visa");
+  $("ru-btn").setAttribute("aria-pressed", "true");
   $("buchen").textContent = "Buchen"; $("loeschen").hidden = true; $("abbrechen").hidden = true; $("mehr").open = false;
   renderKats(); check();
 }
@@ -719,19 +758,23 @@ $("buchen").onclick = async () => {
   if (edit) {
     const alt = edit;
     const ok = await aktion("Speichert…", async () => { await pruefen(alt._i, alt.Text, alt.Betrag); await patchZeile("Buchungen", D.bAdr, D.bHdr, alt._i, o); });
-    if (ok) { toast(`Geändert: ${o.Text} · ${eur(o.Betrag)}`); formReset(); await laden("Aktualisiert…"); }
+    if (ok) { toast(`Geändert: ${o.Text} · ${eur(o.Betrag)}`); formReset(); await laden("Aktualisiert…"); zeige(editVon); }
     return;
   }
-  if (!navigator.onLine || D.offlineSeit) { inWarteschlange([o]); formReset(); return; }
-  let idx = null, err = null;
+  const objs = [o];
+  if (ruAn()) objs.push({ Text: RU_TEXT, Betrag: ruBetrag(), Datum: o.Datum, Kategorie: RU_KAT, Konto: "TR" });
+  if (!navigator.onLine || D.offlineSeit) { inWarteschlange(objs); formReset(); return; }
+  let idx = [], err = null;
   busy("Bucht…");
-  try { await mitSession(async () => { idx = (await zeilenSchreiben("tblBuchungen", "Buchungen", D.bHdr, D.bAdr, null, [o], B_EINGABE))[0]; }); }
+  try { await mitSession(async () => { idx = await zeilenSchreiben("tblBuchungen", "Buchungen", D.bHdr, D.bAdr, null, objs, B_EINGABE); }); }
   catch (e) { err = e; } finally { busy(null); }
-  if (err) { if (netzFehler(err)) { inWarteschlange([o]); formReset(); } else fehler(err); return; }
+  if (err) { if (netzFehler(err)) { inWarteschlange(objs); formReset(); } else fehler(err); return; }
   formReset();
   await laden("Aktualisiert…");
-  toast(`Gebucht: ${o.Text} · ${eur(o.Betrag)} · ${o.Kategorie}${o.Tag ? " · " + o.Tag : ""}`, false, async () => {
-    const ok2 = await aktion("Macht rückgängig…", async () => { await pruefen(idx, o.Text, o.Betrag); await zeileLoeschen(idx); });
+  toast(`Gebucht: ${o.Text} · ${eur(o.Betrag)} · ${o.Kategorie}${o.Tag ? " · " + o.Tag : ""}${objs[1] ? " + Round-up " + eur(objs[1].Betrag) : ""}`, false, async () => {
+    /* höchste Zeile zuerst löschen, sonst verschieben sich die anderen */
+    const paare = idx.map((i, k) => ({ i, o: objs[k] })).sort((a, b) => b.i - a.i);
+    const ok2 = await aktion("Macht rückgängig…", async () => { for (const p of paare) await pruefen(p.i, p.o.Text, p.o.Betrag); for (const p of paare) await zeileLoeschen(p.i); });
     if (ok2) { toast("Rückgängig gemacht"); await laden("Aktualisiert…"); }
   });
 };
@@ -740,12 +783,13 @@ $("loeschen").onclick = async () => {
   $("loeschen").dataset.sicher = ""; $("loeschen").textContent = "Buchung löschen";
   const alt = edit;
   const ok = await aktion("Löscht…", async () => { await pruefen(alt._i, alt.Text, alt.Betrag); await zeileLoeschen(alt._i); });
-  if (ok) { toast(`Gelöscht: ${alt.Text} · ${eur(alt.Betrag)}`); formReset(); await laden("Aktualisiert…"); zeige("uebersicht"); }
+  if (ok) { toast(`Gelöscht: ${alt.Text} · ${eur(alt.Betrag)}`); formReset(); await laden("Aktualisiert…"); zeige(editVon); }
 };
-$("abbrechen").onclick = () => { formReset(); zeige("uebersicht"); };
+$("abbrechen").onclick = () => { formReset(); zeige(editVon); };
 function editiere(b) {
   if (b._offline) { toast("Diese Buchung ist noch offline. Ändern geht, sobald sie im Excel ist.", true); return; }
   if (D.offlineSeit) { toast("Offline: Ändern und Löschen gehen nur mit Netz.", true); return; }
+  editVon = aktuell === "verlauf" ? "verlauf" : "uebersicht";
   const t = D.typ[b.Zuordnung] || D.typ[b.Kategorie];
   pickArt(t === "Einnahme" ? "ein" : t === "Umbuchung" ? "um" : "aus");
   if (t === "Fix") alleKats = true;
@@ -767,6 +811,18 @@ function aufKategorie(k, text, tag) {
 
 /* ---------- Fix ---------- */
 const fixAuswahl = {};
+/* Fix im Rhythmus (tblIntervall, z. B. Fitness alle 14 Tage): offene Abbuchungstermine im Monat M.
+   Gleiche Rechnung wie "noch erwartet" im Jahresblatt: ab der letzten Buchung (oder Bezugsdatum) alle x Tage. */
+function termine(k) {
+  const iv = D.IV && D.IV[k]; if (!iv) return null;
+  const s = Date.UTC(J, M - 1, 1) / 86400000 + 25569, e = Date.UTC(J, M, 0) / 86400000 + 25569;
+  let a = iv.bz;
+  D.Bv.forEach(b => { if (b.Zuordnung === k && typeof b.Datum === "number" && Math.floor(b.Datum) > a) a = Math.floor(b.Datum); });
+  const out = [];
+  for (let d = a + iv.tage; d <= e; d += iv.tage) if (d >= s) out.push(d);
+  return out;
+}
+const fixFertig = f => f.rows.length > 0 && !(f.offen && f.offen.length);
 function fixDaten() {
   const ersterTag = Date.UTC(J, M - 1, 1) / 86400000 + 25569;
   return D.K.filter(x => x.typ === "Fix" && !FIX_NIE.includes(x.k)).map(x => {
@@ -780,7 +836,7 @@ function fixDaten() {
       if (offen <= 0.005) { aus = true; info = "abbezahlt"; } else vorschlag = Math.min(vorschlag, offen);
       if (typeof schuld["Erste Rate"] === "number" && schuld["Erste Rate"] > ersterTag + 27) { aus = true; info = "ab " + kurz(schuld["Erste Rate"]); }
     }
-    return { k: x.k, auto: x.auto, plan: x.betrag, rows, vorschlag: r2(vorschlag), aus, info, ersterTag };
+    return { k: x.k, auto: x.auto, plan: x.betrag, rows, vorschlag: r2(vorschlag), aus, info, ersterTag, offen: termine(x.k) };
   }).filter(f => f.rows.length || ((f.plan > 0 || f.auto) && !(f.aus && f.info === "abbezahlt")));
 }
 function renderFix() {
@@ -791,21 +847,24 @@ function renderFix() {
     if (fixAuswahl[f.k] === undefined) fixAuswahl[f.k] = { sel: f.auto && !f.rows.length && !f.aus, b: f.vorschlag };
     const st = fixAuswahl[f.k];
     const li = document.createElement("div"); li.className = "li";
-    const box = document.createElement("button"); box.type = "button"; box.className = "box" + (f.rows.length ? " done" : "");
-    const gebucht = f.rows.length > 0;
-    box.setAttribute("aria-pressed", gebucht || st.sel); box.textContent = gebucht || st.sel ? "✓" : ""; box.setAttribute("aria-label", "Buchen: " + f.k);
-    if (f.aus && !gebucht) { box.disabled = true; box.style.opacity = ".35"; }
-    box.onclick = () => { if (gebucht || f.aus) return; st.sel = !st.sel; renderFix(); };
+    const gebucht = f.rows.length > 0, fertig = fixFertig(f), rhythmus = !!f.offen;
+    const box = document.createElement("button"); box.type = "button"; box.className = "box" + (fertig ? " done" : "");
+    box.setAttribute("aria-pressed", fertig || st.sel); box.textContent = fertig || st.sel ? "✓" : ""; box.setAttribute("aria-label", "Buchen: " + f.k);
+    if (f.aus && !fertig) { box.disabled = true; box.style.opacity = ".35"; }
+    box.onclick = () => { if (fertig || f.aus) return; st.sel = !st.sel; renderFix(); };
     const t = document.createElement("div"); t.className = "t";
     const ab = f.rows.filter(r => r.Abgebucht !== "" && r.Abgebucht !== null);
-    t.innerHTML = `<b>${f.k}</b><small>${gebucht ? (ab.length === f.rows.length ? "abgebucht " + ab.map(r => typeof r.Abgebucht === "number" ? mitZeit(r.Abgebucht) : "✓").join(", ") : "gebucht, noch nicht abgebucht") : (f.aus ? f.info : (f.auto ? "automatisch vorausgewählt" : "Betrag prüfen"))}</small>`;
+    const status = gebucht ? (ab.length === f.rows.length ? "abgebucht " + ab.map(r => typeof r.Abgebucht === "number" ? mitZeit(r.Abgebucht) : "✓").join(", ") : "gebucht, noch nicht abgebucht") : (f.aus ? f.info : (f.auto ? "automatisch vorausgewählt" : "Betrag prüfen"));
+    const takt = rhythmus ? (f.offen.length ? ` · noch ${f.offen.length}× (${f.offen.map(kurz).join(", ")})` : " · alle Termine gebucht") : "";
+    t.innerHTML = `<b></b><small></small>`; t.querySelector("b").textContent = f.k; t.querySelector("small").textContent = status + takt;
     const right = document.createElement("div"); right.style.cssText = "display:flex;flex-direction:column;gap:4px;align-items:flex-end";
-    if (!gebucht) {
+    if (!fertig) {
       const inp = document.createElement("input"); inp.className = "amt"; inp.inputMode = "decimal"; inp.value = st.b.toLocaleString("de-DE", { minimumFractionDigits: 2 });
       inp.setAttribute("aria-label", "Betrag " + f.k); inp.onchange = () => { st.b = r2(num(inp.value)); renderFixBtn(); };
       if (f.aus) inp.disabled = true;
       right.appendChild(inp);
-    } else {
+    }
+    if (gebucht) {
       f.rows.forEach(r => {
         const zeile = document.createElement("div"); zeile.style.cssText = "display:flex;gap:6px;align-items:center";
         const s = document.createElement("span"); s.className = "num"; s.style.fontSize = "13px"; s.textContent = eur(r.Betrag);
@@ -821,19 +880,20 @@ function renderFix() {
   renderFixBtn();
 }
 function renderFixBtn() {
-  const n = fixDaten().filter(f => !f.rows.length && !f.aus && fixAuswahl[f.k] && fixAuswahl[f.k].sel);
+  const n = fixDaten().filter(f => !fixFertig(f) && !f.aus && fixAuswahl[f.k] && fixAuswahl[f.k].sel);
   $("fixbuchen").disabled = !n.length;
   $("fixbuchen").textContent = n.length ? `${n.length} buchen · ${eur(n.reduce((s, f) => s + fixAuswahl[f.k].b, 0))}` : "Nichts ausgewählt";
 }
 $("fixbuchen").onclick = async () => {
-  const n = fixDaten().filter(f => !f.rows.length && !f.aus && fixAuswahl[f.k] && fixAuswahl[f.k].sel);
-  const objs = n.map(f => ({ Text: f.k, Betrag: fixAuswahl[f.k].b, Datum: f.ersterTag, Kategorie: f.k, Konto: D.std[f.k] || "ING" }));
+  const n = fixDaten().filter(f => !fixFertig(f) && !f.aus && fixAuswahl[f.k] && fixAuswahl[f.k].sel);
+  /* Rhythmus-Fix: Datum = nächster offener Termin (sonst würde "noch erwartet" ihn weiter erwarten) */
+  const objs = n.map(f => ({ Text: f.k, Betrag: fixAuswahl[f.k].b, Datum: f.offen && f.offen.length ? f.offen[0] : f.ersterTag, Kategorie: f.k, Konto: D.std[f.k] || "ING" }));
   if (!navigator.onLine || D.offlineSeit) { n.forEach(f => delete fixAuswahl[f.k]); inWarteschlange(objs); return; }
   let err = null; busy("Bucht Fixkosten…");
   try { await mitSession(async () => { await zeilenSchreiben("tblBuchungen", "Buchungen", D.bHdr, D.bAdr, null, objs, B_EINGABE); }); }
   catch (e) { err = e; } finally { busy(null); }
   if (err) { if (netzFehler(err)) { n.forEach(f => delete fixAuswahl[f.k]); inWarteschlange(objs); } else fehler(err); return; }
-  n.forEach(f => delete fixAuswahl[f.k]); toast(`${objs.length} Fixkosten gebucht (01.${String(M).padStart(2, "0")}.)`); await laden("Aktualisiert…");
+  n.forEach(f => delete fixAuswahl[f.k]); toast(`${objs.length} Fixkosten gebucht (${[...new Set(objs.map(o => kurz(o.Datum)))].join(", ")})`); await laden("Aktualisiert…");
 };
 async function abbuchen(r, an) {
   const wert = an ? serial(new Date()) : "";
@@ -912,6 +972,73 @@ $("checkspeichern").onclick = async () => {
 };
 
 /* ---------- Übersicht ---------- */
+const neuesteZuerst = (a, b) => ((typeof b.Datum === "number" ? b.Datum : 0) - (typeof a.Datum === "number" ? a.Datum : 0)) || (b._i - a._i);
+function buchungLi(b, ohneDatum) {
+  const v = TYPFARBE[b.Typ] || "--line";
+  const li = document.createElement("div"); li.className = "li tap"; li.tabIndex = 0; li.setAttribute("role", "button");
+  li.innerHTML = `<span class="pill" style="background:color-mix(in srgb, var(${v}) 22%, transparent);color:var(${v})"></span><div class="t"><b></b><small></small></div><span class="num"></span>`;
+  li.children[0].textContent = b.Zuordnung || "?"; li.querySelector("b").textContent = String(b.Text).trim();
+  const teile = [];
+  if (!ohneDatum) teile.push(typeof b.Datum === "number" ? kurz(b.Datum) : "ohne Datum");
+  teile.push(b.Geldfluss || b.Konto || "");
+  if (b.Tag) teile.push(b.Tag);
+  if (b["Später"] && !istAbgebucht(b)) teile.push(b["Später"] + " offen");
+  if (b._offline) teile.push("offline");
+  li.querySelector("small").textContent = teile.filter(Boolean).join(" · ");
+  li.lastElementChild.textContent = eur(b.Betrag);
+  li.onclick = () => editiere(b); li.onkeydown = e => { if (e.key === "Enter") editiere(b); };
+  return li;
+}
+
+/* ---------- Verlauf: alle Buchungen ---------- */
+let vlMonat = null, vlFilter = "alle", vlLimit = 150;
+const VL_FILTER = {
+  alle: () => true,
+  ohnefix: b => b.Typ !== "Fix",
+  aus: b => b.Typ !== "Einnahme" && b.Typ !== "Umbuchung",
+  ein: b => b.Typ === "Einnahme"
+};
+function renderVerlauf() {
+  if (vlMonat === null) vlMonat = M;
+  const q = $("vl-suche").value.trim().toLowerCase();
+  const monate = [...new Set(D.Bv.map(b => b.Monat).filter(m => typeof m === "number" && m >= 1 && m <= 12))].sort((a, b) => b - a);
+  $("vl-monate").innerHTML = "";
+  [0, ...monate].forEach(m => {
+    const c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.textContent = m ? MONATE[m - 1] : "Alle Monate";
+    c.setAttribute("aria-pressed", !q && vlMonat === m); if (q) c.style.opacity = ".5";
+    c.onclick = () => { vlMonat = m; vlLimit = 150; $("vl-suche").value = ""; renderVerlauf(); };
+    $("vl-monate").appendChild(c);
+  });
+  /* Suche läuft immer über alle Monate */
+  let L = D.Bv.filter(b => (q || !vlMonat || b.Monat === vlMonat) && VL_FILTER[vlFilter](b));
+  if (q) L = L.filter(b => [b.Text, b.Zuordnung, b.Kategorie, b.Tag, b.Konto, b.Geldfluss, eur(b.Betrag)].some(x => String(x || "").toLowerCase().includes(q)));
+  L.sort(neuesteZuerst);
+  const ausgaben = L.filter(VL_FILTER.aus).reduce((s, b) => s + num(b.Betrag), 0);
+  $("vl-info").textContent = `${L.length} Buchung${L.length === 1 ? "" : "en"}${q ? " (Suche in allen Monaten)" : ""} · Ausgaben ${eur(ausgaben)}`;
+  $("vl-liste").innerHTML = "";
+  let tag = null, kopf = null, summe = 0;
+  const kopfSumme = () => { if (kopf) kopf.lastElementChild.textContent = summe ? "−" + eur(summe) : ""; };
+  L.slice(0, vlLimit).forEach(b => {
+    const t = typeof b.Datum === "number" ? Math.floor(b.Datum) : -1;
+    if (t !== tag) {
+      kopfSumme(); tag = t; summe = 0;
+      kopf = document.createElement("div"); kopf.className = "tagkopf"; kopf.innerHTML = "<span></span><span class=\"num\"></span>";
+      kopf.firstElementChild.textContent = t < 0 ? "ohne Datum" : vonSerial(t).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
+      $("vl-liste").appendChild(kopf);
+    }
+    if (VL_FILTER.aus(b)) summe += num(b.Betrag);
+    $("vl-liste").appendChild(buchungLi(b, true));
+  });
+  kopfSumme();
+  if (!L.length) $("vl-liste").innerHTML = '<span class="hint" style="padding:10px 2px">Keine Buchungen</span>';
+  $("vl-mehr").hidden = L.length <= vlLimit; $("vl-mehr").textContent = `Mehr zeigen (${L.length - vlLimit} weitere)`;
+}
+$("vl-suche").addEventListener("input", () => { vlLimit = 150; renderVerlauf(); });
+$("vl-filter").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; vlFilter = b.dataset.f; [...$("vl-filter").children].forEach(x => x.setAttribute("aria-pressed", x === b)); vlLimit = 150; renderVerlauf(); });
+$("vl-mehr").onclick = () => { vlLimit += 150; renderVerlauf(); };
+$("vl-zurueck").onclick = () => zeige("uebersicht");
+$("btn-verlauf").onclick = () => { vlMonat = M; vlLimit = 150; $("vl-suche").value = ""; renderVerlauf(); zeige("verlauf"); window.scrollTo(0, 0); };
+
 function renderUebersicht() {
   $("budget-titel").textContent = "Budget " + MONATE[M - 1];
   $("budgets").innerHTML = ""; let rest = 0;
@@ -925,16 +1052,7 @@ function renderUebersicht() {
   $("k-budget").textContent = eur(rest); $("k-budget").classList.toggle("neg", rest < 0);
   $("k-zv").textContent = eur(D.zv);
   $("letzte").innerHTML = "";
-  D.Bv.slice().sort((a, b) => (b.Datum - a.Datum) || (b._i - a._i)).slice(0, 12).forEach(b => {
-    const v = TYPFARBE[b.Typ] || "--line";
-    const li = document.createElement("div"); li.className = "li tap"; li.tabIndex = 0; li.setAttribute("role", "button");
-    li.innerHTML = `<span class="pill" style="background:color-mix(in srgb, var(${v}) 22%, transparent);color:var(${v})"></span><div class="t"><b></b><small></small></div><span class="num"></span>`;
-    li.children[0].textContent = b.Zuordnung || "?"; li.querySelector("b").textContent = String(b.Text).trim();
-    li.querySelector("small").textContent = `${typeof b.Datum === "number" ? kurz(b.Datum) : "ohne Datum"} · ${b.Geldfluss || b.Konto || ""}${b.Tag ? " · " + b.Tag : ""}${b["Später"] && !istAbgebucht(b) ? " · " + b["Später"] + " offen" : ""}`;
-    li.lastElementChild.textContent = eur(b.Betrag);
-    li.onclick = () => editiere(b); li.onkeydown = e => { if (e.key === "Enter") editiere(b); };
-    $("letzte").appendChild(li);
-  });
+  D.Bv.slice().sort(neuesteZuerst).slice(0, 12).forEach(b => $("letzte").appendChild(buchungLi(b)));
   $("ruecklagen").innerHTML = "";
   D.R.slice().sort((a, b) => b.saldo - a.saldo).forEach(r => {
     const li = document.createElement("div"); li.className = "li tap"; li.tabIndex = 0; li.setAttribute("role", "button"); li.style.gridTemplateColumns = "1fr auto";
@@ -1323,7 +1441,7 @@ $("btn-logout").onclick = () => { ls.del("tok"); ITEM = null; D = null; zeigeLog
 $("btn-reload").onclick = () => laden("Aktualisiert…");
 $("btn-login").onclick = login;
 
-function alles() { renderChips(); renderKats(); check(); renderFix(); renderSpaeter(); renderKonten(); renderUebersicht(); renderSchulden(); renderVerteilen(); renderMonat(); }
+function alles() { renderChips(); renderKats(); check(); renderFix(); renderSpaeter(); renderKonten(); renderUebersicht(); if (aktuell === "verlauf") renderVerlauf(); renderSchulden(); renderVerteilen(); renderMonat(); }
 
 (async () => {
   zeigeWarte();
